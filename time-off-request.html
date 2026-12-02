@@ -241,6 +241,60 @@
   .cancel-sent.cancel-done { border-top-color: var(--green-02); color: var(--green-01); }
 
   .mine-toolbar { display: flex; justify-content: flex-end; margin-bottom: var(--space-4); }
+
+  /* ── List | Calendar switch and month view ──
+     The calendar is another drawing of the same requests the list shows: it
+     colours each day an employee is off, and tapping a day narrows the list
+     below it to that request, so cancelling works exactly as in the list. */
+  .view-switch {
+    display: inline-grid; grid-template-columns: 1fr 1fr; gap: 3px;
+    background: var(--surface-sunken); border: 1px solid var(--border-default);
+    border-radius: var(--radius-md); padding: 3px; margin-bottom: var(--space-4);
+  }
+  .view-switch button {
+    font: inherit; font-size: var(--text-t3); font-weight: var(--weight-semibold);
+    min-height: 40px; min-width: 110px; padding: 0 var(--space-4);
+    border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); cursor: pointer;
+  }
+  .view-switch button[aria-pressed="true"] { background: var(--white); color: var(--blue-01); box-shadow: var(--shadow-sm); }
+
+  .cal { max-width: 520px; margin-bottom: var(--space-4); }
+  .cal[hidden] { display: none; }
+  .cal-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
+  .cal-title { font-size: var(--text-t2); font-weight: var(--weight-bold); color: var(--blue-01); text-align: center; }
+  .cal-step {
+    width: 44px; height: 44px; flex-shrink: 0; display: grid; place-items: center;
+    border: 1px solid var(--border-default); border-radius: var(--radius-md);
+    background: var(--white); color: var(--blue-01); cursor: pointer;
+  }
+  .cal-step svg { width: 20px; height: 20px; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .cal-dow {
+    font-size: var(--text-body-sm); font-weight: var(--weight-semibold); letter-spacing: 0.06em;
+    text-transform: uppercase; color: var(--text-secondary); text-align: center; padding-bottom: 2px;
+  }
+  .cal-day {
+    min-height: 44px; aspect-ratio: 1 / 1; display: grid; place-items: center;
+    border-radius: var(--radius-md);
+    font: inherit; font-size: var(--text-t3); font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums; padding: 0;
+  }
+  /* Colour, background and border are left to the status class on days with
+     time off; only the plain days set their own here. */
+  div.cal-day { border: 2px solid transparent; color: var(--text-primary); }
+  div.cal-day.cal-weekend { color: var(--text-secondary); }
+  .cal-day.cal-today { border: 2px solid var(--blue-03); }
+  /* The status colours come from the same classes as the pills, so a day and
+     its request always match. */
+  button.cal-day { cursor: pointer; font-weight: var(--weight-bold); }
+  button.cal-day[aria-pressed="true"] { outline: 3px solid var(--blue-03); outline-offset: 1px; }
+  .cal-legend {
+    display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-top: var(--space-3);
+    font-size: var(--text-body-sm); color: var(--text-secondary);
+  }
+  .cal-legend > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+  .cal-swatch { width: 14px; height: 14px; border-radius: var(--radius-sm); display: inline-block; }
+  .cal-hint { margin-top: var(--space-3); font-size: var(--text-t3); color: var(--text-secondary); }
   .mine-toolbar .btn { min-height: 40px; }
 
   .cancel-failed { margin-top: var(--space-3); font-size: var(--text-t3); color: var(--status-danger); }
@@ -516,6 +570,28 @@
             <div class="section-label" data-en="Your balance" data-es="Tu saldo">Your balance</div>
             <div class="balance-grid" id="balance-grid"></div>
             <div class="section-label" data-en="Your requests" data-es="Tus solicitudes">Your requests</div>
+            <div class="view-switch" role="group" data-en-aria-label="Show requests as" data-es-aria-label="Mostrar solicitudes como" aria-label="Show requests as">
+              <button type="button" id="view-list" aria-pressed="true" data-en="List" data-es="Lista">List</button>
+              <button type="button" id="view-cal" aria-pressed="false" data-en="Calendar" data-es="Calendario">Calendar</button>
+            </div>
+            <div class="cal" id="req-cal" hidden>
+              <div class="cal-nav">
+                <button type="button" class="cal-step" id="cal-prev" data-en-aria-label="Previous month" data-es-aria-label="Mes anterior" aria-label="Previous month">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+                </button>
+                <p class="cal-title" id="cal-title" aria-live="polite"></p>
+                <button type="button" class="cal-step" id="cal-next" data-en-aria-label="Next month" data-es-aria-label="Mes siguiente" aria-label="Next month">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+              </div>
+              <div class="cal-grid" id="cal-grid"></div>
+              <div class="cal-legend">
+                <span><i class="cal-swatch status-done"></i><span data-en="Approved" data-es="Aprobada">Approved</span></span>
+                <span><i class="cal-swatch status-pending"></i><span data-en="Pending" data-es="Pendiente">Pending</span></span>
+                <span><i class="cal-swatch status-requested"></i><span data-en="Cancellation requested" data-es="Cancelación solicitada">Cancellation requested</span></span>
+              </div>
+              <p class="cal-hint" id="cal-hint"></p>
+            </div>
             <div class="req-list" id="req-list"></div>
           </div>
 

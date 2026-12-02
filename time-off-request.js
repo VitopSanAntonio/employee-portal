@@ -44,6 +44,14 @@
   const mineFailedText = document.getElementById('mine-failed-text');
   const balanceGrid = document.getElementById('balance-grid');
   const reqList     = document.getElementById('req-list');
+  const viewListBtn = document.getElementById('view-list');
+  const viewCalBtn  = document.getElementById('view-cal');
+  const calWrap     = document.getElementById('req-cal');
+  const calTitle    = document.getElementById('cal-title');
+  const calGrid     = document.getElementById('cal-grid');
+  const calPrev     = document.getElementById('cal-prev');
+  const calNext     = document.getElementById('cal-next');
+  const calHint     = document.getElementById('cal-hint');
 
   const ID_STATES = ['id-checking', 'id-ok', 'id-bad', 'id-error'];
 
@@ -66,6 +74,12 @@
   // the screen, so a lookup still in flight for the previous badge is dropped
   // on arrival instead of painted under the next person's name.
   let mineToken = 0;
+  // "My time off" as a list or as a month calendar. The month shown and the
+  // day tapped belong to the employee at the screen, so closeGate() resets
+  // all three along with everything else of theirs.
+  let viewMode = 'list';        // 'list' | 'cal'
+  let calMonth = null;          // 'YYYY-MM' shown, null = this month
+  let calDay = null;            // 'YYYY-MM-DD' tapped, null = whole month
 
   // Guarded rather than assumed: lang.js defines PortalStorage but loads after
   // this file.
@@ -103,6 +117,11 @@
     mineToken++;                          // orphan any lookup still in flight
     balanceGrid.textContent = '';
     reqList.textContent = '';
+    calGrid.textContent = '';
+    calHint.textContent = '';
+    calMonth = null;
+    calDay = null;
+    setView('list');
     gate.classList.remove('show');
   }
 
@@ -830,10 +849,175 @@
     });
   }
 
+  // ── Calendar view ───────────────────────────────────────────
+  //
+  // Only requests that mean the employee is (or may be) off are drawn:
+  // rejected and canceled ones stay in the list, for the record, but a
+  // coloured day for them would read as time off they do not have.
+  const CALENDAR_CLASSES = ['status-done', 'status-pending', 'status-requested'];
+  // When two requests share a day, the one that most affects whether the
+  // employee is off wins the colour.
+  const CALENDAR_RANK = { 'status-done': 0, 'status-requested': 1, 'status-pending': 2 };
+  const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+  function onCalendar(r) {
+    return ISO_DATE.test(r.startDate || '') &&
+      CALENDAR_CLASSES.includes(statusMeta(r.status).cls);
+  }
+
+  function lastDay(r) {
+    return ISO_DATE.test(r.endDate || '') && r.endDate >= r.startDate ? r.endDate : r.startDate;
+  }
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  function shownMonth() {
+    return calMonth || plantDate(new Date()).slice(0, 7);
+  }
+
+  function shiftMonth(ym, delta) {
+    const y = Number(ym.slice(0, 4));
+    const m = Number(ym.slice(5, 7)) - 1 + delta;
+    const d = new Date(Date.UTC(y, m, 1));
+    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1);
+  }
+
+  function requestsOn(iso) {
+    return mine.requests.filter(r => onCalendar(r) && r.startDate <= iso && iso <= lastDay(r));
+  }
+
+  function requestsInMonth(ym) {
+    const first = ym + '-01';
+    const last = ym + '-31';             // string compare: any real day sorts below
+    return mine.requests.filter(r => onCalendar(r) && r.startDate <= last && lastDay(r) >= first);
+  }
+
+  function capitalize(text) {
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
+  function renderCalendar() {
+    const lang = currentLang() === 'es' ? 'es-MX' : 'en-US';
+    const ym = shownMonth();
+    const year = Number(ym.slice(0, 4));
+    const month = Number(ym.slice(5, 7)) - 1;
+    const today = plantDate(new Date());
+
+    calTitle.textContent = capitalize(new Date(Date.UTC(year, month, 1))
+      .toLocaleDateString(lang, { month: 'long', year: 'numeric', timeZone: 'UTC' }));
+
+    calGrid.textContent = '';
+    // Sunday first, like the plant's schedules. 2023-01-01 was a Sunday.
+    for (let i = 0; i < 7; i++) {
+      const dow = document.createElement('div');
+      dow.className = 'cal-dow';
+      dow.setAttribute('aria-hidden', 'true');
+      dow.textContent = new Date(Date.UTC(2023, 0, 1 + i))
+        .toLocaleDateString(lang, { weekday: 'narrow', timeZone: 'UTC' });
+      calGrid.appendChild(dow);
+    }
+
+    const firstDow = new Date(Date.UTC(year, month, 1)).getUTCDay();
+    const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    for (let i = 0; i < firstDow; i++) {
+      const blank = document.createElement('div');
+      blank.setAttribute('aria-hidden', 'true');
+      calGrid.appendChild(blank);
+    }
+
+    for (let d = 1; d <= days; d++) {
+      const iso = ym + '-' + pad2(d);
+      const onDay = requestsOn(iso)
+        .sort((a, b) => CALENDAR_RANK[statusMeta(a.status).cls] - CALENDAR_RANK[statusMeta(b.status).cls]);
+      const dateText = new Date(iso + 'T00:00:00Z')
+        .toLocaleDateString(lang, { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+
+      // Only a day with time off is a button: there is nothing to show for an
+      // empty day, and 30 extra tab stops would bury the list below.
+      const cellEl = document.createElement(onDay.length ? 'button' : 'div');
+      cellEl.className = 'cal-day';
+      cellEl.textContent = String(d);
+      const dow = (firstDow + d - 1) % 7;
+      if (dow === 0 || dow === 6) cellEl.classList.add('cal-weekend');
+      if (iso === today) cellEl.classList.add('cal-today');
+
+      if (onDay.length) {
+        const meta = statusMeta(onDay[0].status);
+        cellEl.type = 'button';
+        cellEl.classList.add(meta.cls);
+        cellEl.setAttribute('aria-pressed', calDay === iso ? 'true' : 'false');
+        cellEl.setAttribute('aria-label', dateText + ': ' + onDay.map(r =>
+          leaveTypeLabel(r.leaveType) + ', ' + (currentLang() === 'es' ? statusMeta(r.status).es : statusMeta(r.status).en)
+        ).join('; '));
+        cellEl.addEventListener('click', () => {
+          // Tapping the selected day again goes back to the whole month.
+          calDay = calDay === iso ? null : iso;
+          cancelOpenFor = null;
+          renderRequests();
+          const again = calGrid.querySelector('[data-day="' + iso + '"]');
+          if (again) again.focus();
+        });
+        cellEl.dataset.day = iso;
+      } else {
+        cellEl.setAttribute('aria-label', dateText);
+      }
+      calGrid.appendChild(cellEl);
+    }
+
+    const es = currentLang() === 'es';
+    if (calDay) {
+      calHint.textContent = es
+        ? 'Mostrando ' + formatDate(calDay) + '. Toca el día otra vez para ver todo el mes.'
+        : 'Showing ' + formatDate(calDay) + '. Tap the day again to see the whole month.';
+    } else if (requestsInMonth(ym).length) {
+      calHint.textContent = es
+        ? 'Toca un día de color para ver esa solicitud.'
+        : 'Tap a colored day to see that request.';
+    } else {
+      calHint.textContent = es
+        ? 'No tienes tiempo libre este mes.'
+        : 'You have no time off this month.';
+    }
+  }
+
+  function setView(which) {
+    viewMode = which;
+    viewListBtn.setAttribute('aria-pressed', which === 'list' ? 'true' : 'false');
+    viewCalBtn.setAttribute('aria-pressed', which === 'cal' ? 'true' : 'false');
+    calWrap.hidden = which !== 'cal';
+  }
+
+  viewListBtn.addEventListener('click', () => {
+    if (viewMode === 'list') return;
+    setView('list');
+    calDay = null;
+    cancelOpenFor = null;
+    if (mine) renderRequests();
+  });
+  viewCalBtn.addEventListener('click', () => {
+    if (viewMode === 'cal') return;
+    setView('cal');
+    cancelOpenFor = null;
+    if (mine) renderRequests();
+  });
+  calPrev.addEventListener('click', () => {
+    calMonth = shiftMonth(shownMonth(), -1);
+    calDay = null;
+    cancelOpenFor = null;
+    renderRequests();
+  });
+  calNext.addEventListener('click', () => {
+    calMonth = shiftMonth(shownMonth(), 1);
+    calDay = null;
+    cancelOpenFor = null;
+    renderRequests();
+  });
+
   function renderRequests() {
     reqList.textContent = '';
 
     if (!mine.requests.length) {
+      if (viewMode === 'cal') renderCalendar();
       const empty = document.createElement('p');
       empty.className = 'field-hint';
       empty.textContent = currentLang() === 'es'
@@ -843,7 +1027,16 @@
       return;
     }
 
-    mine.requests.forEach(r => {
+    // In the calendar view the list below it narrows to the tapped day, or to
+    // the month on screen. The rows themselves are the list's rows, so cancel
+    // and its confirmation behave the same in both views.
+    let shown = mine.requests;
+    if (viewMode === 'cal') {
+      renderCalendar();
+      shown = calDay ? requestsOn(calDay) : requestsInMonth(shownMonth());
+    }
+
+    shown.forEach(r => {
       const meta = statusMeta(r.status);
       const isOpen = cancelOpenFor === r.referenceId;
       // A row with no usable reference is a record, not something you can act
