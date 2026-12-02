@@ -244,6 +244,93 @@ for (const p of ['index', 'safety-concern', 'suggestion-form', 'maintenance-requ
   await page.close();
 }
 
+// "My time off" as a calendar.
+//
+// The calendar redraws the same requests the list shows, so what matters is
+// that it colours the right days, leaves rejected and canceled ones off, and
+// narrows the list to a tapped day without breaking cancel. The clock is
+// pinned so "this month" is always December 2026.
+{
+  const page = await browser.newPage();
+  await page.clock.setFixedTime(new Date('2026-12-02T18:00:00Z'));
+  await page.route('**/submit/validate', async route => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    await route.fulfill(body.clockNumber === '048213'
+      ? { status: 200, contentType: 'application/json', body: JSON.stringify({ found: true, displayName: 'Albiar A.' }) }
+      : { status: 404, contentType: 'application/json', body: JSON.stringify({ found: false }) });
+  });
+  await page.route('**/submit/timeoff-lookup', route => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({
+      found: true, displayName: 'Albiar A.',
+      balances: [{ leaveType: 'Vacation', year: 2026, hours: 64 }],
+      requests: [
+        { referenceId: 'TMO-100010', leaveType: 'Vacation', startDate: '2026-12-21', endDate: '2026-12-24', hours: 32, status: 'Approved' },
+        { referenceId: 'TMO-100011', leaveType: 'Floating Holiday', startDate: '2026-12-30', endDate: '2026-12-30', hours: 8, status: 'Pending' },
+        { referenceId: 'TMO-100012', leaveType: 'Vacation', startDate: '2026-12-09', endDate: '2026-12-09', hours: 8, status: 'Rejected' },
+        { referenceId: 'TMO-100013', leaveType: 'Vacation', startDate: '2027-01-05', endDate: '2027-01-05', hours: 8, status: 'Cancellation requested' }
+      ]
+    })
+  }));
+  await page.goto(`${base}/time-off-request.html?tab=mine`);
+  await page.fill('#clockNumber', '048213');
+  await waitFor(() => page.locator('#req-list .req-row').count().then(n => n === 4));
+
+  check('calendar-hidden-until-chosen', (await page.locator('#req-cal').isVisible()) === false);
+  await page.click('#view-cal');
+  check('calendar-opens-on-this-month',
+    (await page.locator('#cal-title').textContent()) === 'December 2026',
+    await page.locator('#cal-title').textContent());
+
+  const coloured = await page.locator('#cal-grid button.cal-day').evaluateAll(els =>
+    els.map(e => e.textContent + ':' + [...e.classList].find(c => c.startsWith('status-'))));
+  check('calendar-colours-approved-and-pending-days',
+    coloured.join() === '21:status-done,22:status-done,23:status-done,24:status-done,30:status-pending',
+    coloured.join());
+  // Asserted on the painted colour, not the class: the day's own styles once
+  // overrode the status background and the days came out blank.
+  const painted = await page.locator('#cal-grid button[data-day="2026-12-22"]').evaluate(e => getComputedStyle(e).backgroundColor);
+  const plain = await page.locator('#cal-grid div.cal-day').first().evaluate(e => getComputedStyle(e).backgroundColor);
+  check('calendar-days-are-actually-coloured', painted !== plain && painted !== 'rgba(0, 0, 0, 0)', `${painted} vs ${plain}`);
+  check('calendar-marks-today',
+    (await page.locator('#cal-grid .cal-today').textContent()) === '2');
+  check('calendar-month-list-drops-rejected',
+    (await page.locator('#req-list .req-row').count()) === 2);
+
+  await page.click('#cal-grid button[data-day="2026-12-22"]');
+  check('calendar-day-narrows-list-to-that-request',
+    (await page.locator('#req-list .req-row').count()) === 1 &&
+    (await page.locator('#req-list .req-row').textContent()).includes('Vacation') &&
+    (await page.locator('#cal-grid button[data-day="2026-12-22"]').getAttribute('aria-pressed')) === 'true');
+  await page.click('#req-list .req-row .btn-outline');
+  check('calendar-day-keeps-cancel',
+    await page.locator('#req-list .cancel-panel').isVisible());
+
+  await page.click('#cal-grid button[data-day="2026-12-22"]');
+  check('calendar-same-day-again-shows-month',
+    (await page.locator('#req-list .req-row').count()) === 2);
+
+  await page.click('#cal-next');
+  check('calendar-next-month',
+    (await page.locator('#cal-title').textContent()) === 'January 2027' &&
+    (await page.locator('#cal-grid button.status-requested').count()) === 1);
+
+  await page.click('#lang-toggle');
+  check('calendar-redraws-in-spanish',
+    (await page.locator('#cal-title').textContent()) === 'Enero de 2027',
+    await page.locator('#cal-title').textContent());
+  await page.click('#lang-toggle');
+
+  // Shared kiosk: the next person must not land on the last person's month.
+  await page.fill('#clockNumber', '111111');
+  await waitFor(() => page.locator('#id-bad').isVisible());
+  check('calendar-resets-when-badge-changes',
+    (await page.locator('#view-list').getAttribute('aria-pressed')) === 'true' &&
+    (await page.locator('#cal-grid .cal-day').count()) === 0);
+
+  await page.close();
+}
+
 // The page is live now — no preview banner, and indexable like the rest.
 {
   const page = await browser.newPage();
