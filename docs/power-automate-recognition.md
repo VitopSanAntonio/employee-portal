@@ -1,7 +1,7 @@
-# 300 Degrees recognition: flow, lists and raffle
+# 300 Degrees recognition: flow, list and raffle
 
 The portal side is `recognition.js`, `recognition.css` and the Worker route
-`POST /submit/recognition`. This page is the other half: the SharePoint lists
+`POST /submit/recognition`. This page is the other half: the SharePoint list
 on the Vitop site and the one Power Automate flow. Nothing here is built yet,
 and the Worker route answers 500 until `FLOW_RECOGNITION` and
 `RECOGNITION_SECRET` are both set.
@@ -13,12 +13,15 @@ From the Quarterly Peer to Peer Recognition Bonus Program (2024) and HR:
 - One raffle slip per nomination. Someone nominated twelve times has twelve slips.
 - A group recognition gives **every person named** their own slip.
 - Only full-time hourly employees still employed at quarter end can win. The
-  roster has no hourly flag, so HR keeps a short list of who is not eligible.
+  roster has no hourly flag, so every row arrives Eligible and HR marks the
+  ones who can't win by hand at quarter end.
 - The certificate needs what they did **and** how it helped.
 - The raffle stays on paper: HR prints the slips, the GM draws one at the All
   Employee Safety and Information Meeting.
 
-## SharePoint lists (Vitop site, HR-only permissions)
+## SharePoint list (Vitop site, HR-only permissions)
+
+One list holds everything, raffle winners included.
 
 **300 Degrees Recognitions**: one row per person named.
 
@@ -37,16 +40,11 @@ From the Quarterly Peer to Peer Recognition Bonus Program (2024) and HR:
 | Source | Choice | Portal / Paper (HR keys paper certificates in here too) |
 | Raffle status | Choice | Eligible (default) / Not eligible |
 | Not eligible reason | Text | Salaried, part-time, left before quarter end |
+| Raffle winner | Yes/No | Default No. HR ticks the winning row |
 
-**Not raffle-eligible**: Name, Reason. The flow marks a new row Not eligible
-when the nominee's name is on it.
-
-**Raffle history**: Quarter, Slips printed, Winning slip number, Winner,
-Meeting date, Recorded by.
-
-Views on Recognitions: This quarter, By employee, By category, Not eligible,
-and **Raffle: this quarter** (Eligible only, sorted by Submitted, which is what
-HR exports to print slips from).
+Views: This quarter, By employee, By category, Not eligible, Winners
+(Raffle winner = Yes, grouped by Quarter), and **Raffle slips** (Eligible only, sorted by Submitted, columns Nominee,
+Quarter, Category, Reference, which is what HR exports to print slips from).
 
 ## The flow
 
@@ -61,8 +59,8 @@ Trigger: *When an HTTP request is received* (premium, as the existing flows are)
 4. Compute the quarter from `_submittedAt` converted to Central time.
 5. **Respond 200 `{"referenceId": _ref}` now**, before any email, as the
    maintenance flow does.
-6. Apply to each of `nominees`: create one row, with Raffle status from the
-   Not raffle-eligible list.
+6. Apply to each of `nominees`: create one row, Raffle status Eligible. The
+   flow does not match names; HR corrects eligibility by hand.
 
 Request body as the Worker forwards it:
 
@@ -83,15 +81,23 @@ Request body as the Worker forwards it:
 
 ## Quarterly raffle (paper)
 
-1. After the quarter closes, HR checks Raffle: this quarter for anyone who left.
+1. After the quarter closes, HR sets Not eligible on rows for anyone who
+   can't win (salaried, part-time, left).
 2. Export the view to Excel and print the slips from the Word mail-merge
    template, 10 per page, numbered.
 3. Cut, and the GM draws one at the meeting.
-4. HR adds the quarter to Raffle history with the winning slip number.
+4. HR finds that slip's row and ticks Raffle winner.
 
-## Go-live, separately approved
+## Go-live
 
-- One `<script src="recognition.js">` plus `recognition.css` (and
-  `form-utils.js` where a page lacks it) on every portal page.
-- Add both files to `SHELL` in `sw.js` and bump `CACHE_VERSION`.
-- Delete `recognition-preview.html`, and the two tests that keep it unlinked.
+The flame is on every portal page in this PR (approved 2026-12-10), and
+`sw.js` precaches it (`portal-v13`). Merging deploys the pages and the Worker
+together, so before merging:
+
+1. Create the SharePoint list and the flow above.
+2. Add `FLOW_RECOGNITION` and `RECOGNITION_SECRET` to the Worker
+   (`npx wrangler secret put ...`) and the same secret to the flow's check.
+3. Send one test recognition through `/submit/recognition` and confirm the row.
+
+Until step 2 is done, a submission returns an error and the employee sees
+the save-error message (no celebration, so nobody thinks it went through).

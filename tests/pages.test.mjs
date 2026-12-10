@@ -12,7 +12,7 @@ const results = [];
 const check = (name, pass, detail = '') => results.push({ name, pass, detail });
 
 // PWA tags + favicon on all six pages
-for (const p of ['index', 'safety-concern', 'suggestion-form', 'maintenance-request', 'status-check', 'time-off', 'time-off-request', 'recognition-preview']) {
+for (const p of ['index', 'safety-concern', 'suggestion-form', 'maintenance-request', 'status-check', 'time-off', 'time-off-request']) {
   const page = await browser.newPage();
   await page.goto(`${base}/${p}.html`);
   const manifest = await page.evaluate(() => !!document.querySelector('link[rel="manifest"]'));
@@ -638,7 +638,7 @@ if (announceOn) {
     route.fulfill({ status: recognitionReply.status, contentType: 'application/json',
       body: JSON.stringify(recognitionReply.body) });
   });
-  await page.goto(`${base}/recognition-preview.html`);
+  await page.goto(`${base}/status-check.html`);
 
   check('recognition-badge-floats', await page.locator('#rcg-badge').isVisible());
   check('recognition-panel-starts-closed', (await page.locator('.rcg-open').count()) === 0);
@@ -705,7 +705,7 @@ if (announceOn) {
 // On a phone the badge sits in the bottom-right corner, fully on screen.
 {
   const page = await browser.newPage({ viewport: { width: 390, height: 760 } });
-  await page.goto(`${base}/recognition-preview.html`);
+  await page.goto(`${base}/status-check.html`);
   const box = await page.locator('#rcg-badge').boundingBox();
   check('recognition-badge-bottom-right-on-phone',
     box && box.x + box.width <= 390 && box.x > 390 / 2 && box.y + box.height <= 760 && box.y > 760 / 2,
@@ -713,14 +713,42 @@ if (announceOn) {
   await page.close();
 }
 
-// Unlinked until go-live, like time off was: nothing links to the preview and
-// the service worker does not precache it.
+// The flame is on every page, safety form included, and works offline-first
+// like the rest of the shell. recognition.js needs form-utils.js and lang.js
+// ahead of it, so the order is checked too.
 {
-  const linked = fs.readdirSync(ROOT).filter(f => f.endsWith('.html') && f !== 'recognition-preview.html')
-    .filter(f => fs.readFileSync(path.join(ROOT, f), 'utf8').includes('recognition'));
-  check('recognition-not-linked-before-go-live', linked.length === 0, linked.join(' '));
-  check('recognition-not-precached-before-go-live',
-    !fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').includes('recognition'));
+  const pages = fs.readdirSync(ROOT).filter(f => f.endsWith('.html'));
+  const missing = pages.filter(f => {
+    const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    const at = name => src.indexOf(`<script src="${name}"></script>`);
+    return !src.includes('href="recognition.css"') || at('recognition.js') < 0 ||
+      at('form-utils.js') < 0 || at('form-utils.js') > at('recognition.js') ||
+      at('lang.js') > at('recognition.js');
+  });
+  check('recognition-on-every-page', pages.length >= 7 && missing.length === 0, missing.join(' '));
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  check('recognition-precached', sw.includes("'recognition.js'") && sw.includes("'recognition.css'"));
+}
+
+// On the home page the badge must stand aside while the announcement is up,
+// and come back once it is dismissed.
+{
+  const page = await browser.newPage();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`${base}/index.html`);
+  const announcing = await page.evaluate(() => {
+    const a = document.getElementById('announce');
+    return !!a && !a.hidden;
+  });
+  if (announcing) {
+    check('recognition-steps-aside-for-announcement',
+      (await page.locator('#rcg-badge.rcg-away').count()) === 1);
+    await page.evaluate(() => { document.getElementById('announce').hidden = true; });
+    await waitFor(async () => (await page.locator('#rcg-badge.rcg-away').count()) === 0);
+  }
+  check('recognition-badge-on-home-page',
+    (await page.locator('#rcg-badge:not(.rcg-away)').count()) === 1);
+  await page.close();
 }
 
 await browser.close();
