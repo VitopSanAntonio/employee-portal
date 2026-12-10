@@ -45,7 +45,7 @@ when the nominee's name is on it.
 Meeting date, Recorded by.
 
 Views on Recognitions: This quarter, By employee, By category, Not eligible,
-and **Raffle: this quarter** (Eligible only, sorted by Submitted, which is what
+and **Raffle slips** (Eligible only, sorted by Submitted, which is what
 HR exports to print slips from).
 
 ## The flow
@@ -83,7 +83,7 @@ Request body as the Worker forwards it:
 
 ## Quarterly raffle (paper)
 
-1. After the quarter closes, HR checks Raffle: this quarter for anyone who left.
+1. After the quarter closes, HR checks Raffle slips for anyone who left.
 2. Export the view to Excel and print the slips from the Word mail-merge
    template, 10 per page, numbered.
 3. Cut, and the GM draws one at the meeting.
