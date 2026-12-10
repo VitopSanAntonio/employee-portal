@@ -134,7 +134,7 @@ Receives `{ "clockNumber": "048213" }`. Returns:
 404 if the clock number has no record.
 
 `status` must be one of: `Pending`, `Approved`, `Rejected`, `Canceled`,
-`Cancellation requested` — the page colours each one. These match the
+`Cancellation requested`, `Expired` — the page colours each one. These match the
 SharePoint columns exactly, including the inconsistency: `Canceled` has one L,
 `Cancellation requested` has a lowercase r. Don't normalise them. Sort
 `requests` newest first.

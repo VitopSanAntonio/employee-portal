@@ -748,7 +748,10 @@
     denied:                   { cls: 'status-rejected',  en: 'Rejected',                es: 'Rechazada' },
     canceled:                 { cls: 'status-canceled',  en: 'Canceled',                es: 'Cancelada' },
     cancelled:                { cls: 'status-canceled',  en: 'Canceled',                es: 'Cancelada' },
-    'cancellation requested': { cls: 'status-requested', en: 'Cancellation requested',  es: 'Cancelación solicitada' }
+    'cancellation requested': { cls: 'status-requested', en: 'Cancellation requested',  es: 'Cancelación solicitada' },
+    // Set by E1 when the manager never answered the approval and it timed out.
+    // Grey like Canceled: no hours are held, nothing to cancel, off the calendar.
+    expired:                  { cls: 'status-canceled',  en: 'Expired',                 es: 'Vencida' }
   };
 
   function statusMeta(status) {

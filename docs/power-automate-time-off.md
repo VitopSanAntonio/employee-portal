@@ -254,9 +254,11 @@ arithmetic — the page and the submit check agree by construction.
 | `Rejected`                | fuchsia | no          |
 | `Canceled`                | grey    | no          |
 | `Cancellation requested`  | indigo  | no          |
+| `Expired`                 | grey    | no          |
 
 Anything else renders in a neutral pill showing the raw text, so a status you
-add later is untidy rather than broken. `Rejected` and `Canceled` were
+add later is untidy rather than broken. `Expired` is set by the request flow
+when the manager's approval times out unanswered; it holds no hours. `Rejected` and `Canceled` were
 previously spelled `Denied` and `Cancelled`; the page still recognises both older
 spellings and shows them under the current labels, so historical rows do not
 drop to the neutral pill. New rows should use the spellings in the table.
