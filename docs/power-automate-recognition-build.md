@@ -44,8 +44,8 @@ internally, and it stays required).
 | `Category` | Category | Choice | Exactly these four, one per line, no default:<br>`Going above and beyond`<br>`Helped with`<br>`Great Idea`<br>`Needed help and` |
 | `WhatTheyDid` | What they did | Multiple lines of text | Plain text |
 | `HowItHelped` | How it helped | Multiple lines of text | Plain text |
-| `SubmittedBy` | Submitted by | Single line of text | Roster display name |
-| `SubmitterClock` | Submitter clock number | Single line of text | Text, so leading zeros survive |
+| `SubmittedBy` | Submitted by | Single line of text | First and last name as the nominator typed it |
+| `SubmitterClock` | Submitter clock number | Single line of text | Legacy: blank since the form stopped asking for a clock number (Dec 2026) |
 | `Language` | Language | Single line of text | `en` or `es` |
 | `Source` | Source | Choice | `Portal`, `Paper`. Default: `Paper` (so a row HR keys in by hand is right without thinking; the flow always sets `Portal`) |
 | `RaffleStatus` | Raffle status | Choice | `Eligible`, `Not eligible`. Default: `Eligible` |
@@ -126,39 +126,22 @@ becomes a string with `@{…}` around it.
 True branch: empty. Everything else goes **below** the condition, not
 inside it.
 
-### 2. `Get_roster_entry` (SharePoint, Get items)
+### 2. and 3. (removed)
 
-**Copy this action from the time-off validation flow** (… > *Copy to my
-clipboard*, then *+ > My clipboard* here). It already points at the roster
-list with the right clock-number column. Then set:
+The form no longer asks for a time clock number, so there is no roster
+lookup and no 404. The nominator types their first and last name, which
+arrives as `submitterName`; the Worker checks it is 3 to 80 characters.
 
-- *Filter Query*: same as in the validation flow, with the value
-  `@{triggerBody()?['clockNumber']}`
-- *Top Count*: `1`
-
-The Worker only lets digits through `clockNumber`, which is what keeps that
-filter safe. (Same note as the validation flow.)
-
-### 3. `Check_on_roster` (Condition)
-
-- Left: `length(body('Get_roster_entry')?['value'])`
-- *is equal to*
-- Right: `0`
-
-**True** branch (not on the roster):
-
-- `Respond_not_found` (Response): Status `404`, Body `{"found": false}`
-- `Stop_not_found` (Terminate): *Succeeded*
-
-The Worker turns that 404 into "That time clock number was not recognized",
-so the 404 has to come **before** anything is written.
+The live flow still carries an old roster check that only runs when a
+payload has a `clockNumber` and no `submitterName`. Leave it or delete it;
+new submissions never hit it.
 
 ### 4. Variables and computed values (all at the top level)
 
 | Action | Type | Value (Expression tab) |
 |---|---|---|
 | `Init_varRef` | Initialize variable, String, name `varRef` | `triggerBody()?['_ref']` |
-| `Init_varSubmitter` | Initialize variable, String, name `varSubmitter` | `first(body('Get_roster_entry')?['value'])?['DisplayName']` ← **use the same roster column the validation flow returns as `displayName`** |
+| `Init_varSubmitter` | Initialize variable, String, name `varSubmitter` | `trim(coalesce(triggerBody()?['submitterName'], ''))` |
 | `Local_time` | Compose | `convertTimeZone(triggerBody()?['_submittedAt'], 'UTC', 'Central Standard Time')` |
 | `Quarter` | Compose | `concat(formatDateTime(outputs('Local_time'), 'yyyy'), ' Q', string(add(div(sub(int(formatDateTime(outputs('Local_time'), 'MM')), 1), 3), 1)))` |
 | `Nominee_names` | Select | From: `triggerBody()?['nominees']`. Switch *Map* to **text mode** (the small T icon), value: `item()?['name']` |
@@ -238,7 +221,7 @@ Inside the loop, one action:
 | What they did | `triggerBody()?['description']` |
 | How it helped | `triggerBody()?['benefit']` |
 | Submitted by | `variables('varSubmitter')` |
-| Submitter clock number | `triggerBody()?['clockNumber']` |
+| Submitter clock number | leave empty |
 | Language | `coalesce(triggerBody()?['lang'], 'en')` |
 | Source Value | `Portal` (custom value, plain text is fine here) |
 | Raffle status Value | `Eligible` (custom value) |
@@ -262,7 +245,7 @@ The employee was already told it was received, so please add it by hand
 (Source = Paper is fine).
 
 Reference: @{variables('varRef')}
-Submitted by: @{variables('varSubmitter')} (clock @{triggerBody()?['clockNumber']})
+Submitted by: @{variables('varSubmitter')}
 Nominees: @{join(body('Nominee_names'), ', ')}
 Category: @{triggerBody()?['category']}
 What they did: @{triggerBody()?['description']}
@@ -280,8 +263,6 @@ reference as saved, so add the missing names by hand from this email.
 ```
 When an HTTP request is received
 Check_secret ............ false → 401, stop
-Get_roster_entry
-Check_on_roster ......... none → 404 {"found": false}, stop
 Init_varRef
 Init_varSubmitter
 Local_time
@@ -312,7 +293,7 @@ From any machine with PowerShell (replace the URL and secret):
 $url = '<HTTP URL from the trigger>'
 $h = @{ 'X-Portal-Secret' = '<your secret>' }
 $body = @{
-  clockNumber = '<a real clock number>'
+  submitterName = 'Test Person'
   nominees = @(@{ name = 'Test P.' }, @{ name = 'Test Q.' })
   category = 'Helped with'
   description = 'Flow test, please delete.'
@@ -332,7 +313,6 @@ Check, in order:
 | As above | `{"referenceId":"REC-900001"}` and **two** rows, Test P. and Test Q., same Reference, Quarter `2026 Q4` |
 | Run it again unchanged | Same answer, still two rows |
 | Wrong secret | 401 |
-| `clockNumber = '1'` | 404 |
 | `category = 'Other'` | 400 |
 | `_submittedAt = '2027-01-01T03:00:00Z'` (9 PM on 31 Dec in Texas) | Quarter `2026 Q4` |
 
