@@ -472,11 +472,9 @@ FORMS.recognition = {
   /**
    * A 300 Degrees peer recognition.
    *
-   * The submitter is identified by clock number like time off, and the flow
-   * must look it up on the roster before it writes anything, answering 404
-   * (or 400 {"found": false}) for an unknown number. That lookup is the only
-   * server-side gate: the page will not send an unrecognised number, but the
-   * page is a courtesy and this route answers curl.
+   * No clock number, by HR's choice (2026-12-10): the submitter types their
+   * first and last name and nobody checks it against the roster, to keep the
+   * form quick. The access code and the rate limit are the only gates.
    *
    * `nominees` is an array because a group recognition gives every person
    * named their own raffle slip — the flow writes one list row per entry.
@@ -485,10 +483,9 @@ FORMS.recognition = {
    */
   secret: 'FLOW_RECOGNITION', secretHeader: 'RECOGNITION_SECRET',
   requiresCode: REQUIRE_ACCESS_CODE, refPrefix: 'REC',
-  upstream404: { status: 400, body: { error: 'unknown_clock_number', message: UNKNOWN_CLOCK_MESSAGE } },
   fields: {
     referenceId: REF('REC'),
-    clockNumber: CLOCK_NUMBER,
+    submitterName: { max: 80, required: true, min: 3 },
     nominees: {
       array: true, required: true, maxItems: MAX_NOMINEES,
       item: { name: { max: 80, required: true, min: 1 } },

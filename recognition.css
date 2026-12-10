@@ -210,9 +210,6 @@
 .rcg-form textarea { min-height: 84px; resize: vertical; }
 .rcg-form input:focus, .rcg-form textarea:focus { outline: 3px solid var(--blue-04); border-color: var(--blue-03); }
 .rcg-help { font-size: 13px; color: var(--text-secondary); margin-top: var(--space-1); }
-.rcg-id { font-size: 13px; font-weight: var(--weight-semibold); margin-top: var(--space-2); min-height: 1em; }
-.rcg-id.rcg-good { color: var(--green-02); }
-.rcg-id.rcg-bad { color: var(--status-danger); }
 
 .rcg-add { display: flex; gap: var(--space-2); }
 .rcg-add input { flex: 1; min-width: 0; }

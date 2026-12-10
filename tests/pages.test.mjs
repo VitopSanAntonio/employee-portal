@@ -619,8 +619,8 @@ if (announceOn) {
 }
 
 // ── 300 Degrees: the floating flame and its form ─────────────
-// The proxy is stubbed: validate answers with a name, and the recognition
-// route answers however each case needs. The celebration must only ever
+// The proxy is stubbed: the recognition route answers however each case
+// needs. There is no clock number; the submitter types their name. The celebration must only ever
 // follow a confirmed save.
 {
   const page = await browser.newPage();
@@ -629,10 +629,8 @@ if (announceOn) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   let sent = null;
   let recognitionReply = { status: 200, body: { ok: true, referenceId: 'REC-100001' } };
-  await page.route('**/submit/validate', route => route.fulfill({
-    status: 200, contentType: 'application/json',
-    body: JSON.stringify({ found: true, displayName: 'Albiar A.' }),
-  }));
+  let validateCalls = 0;
+  await page.route('**/submit/validate', route => { validateCalls++; route.abort(); });
   await page.route('**/submit/recognition', route => {
     sent = JSON.parse(route.request().postData());
     route.fulfill({ status: recognitionReply.status, contentType: 'application/json',
@@ -648,8 +646,7 @@ if (announceOn) {
   check('recognition-badge-opens-panel', await page.locator('.rcg-root.rcg-open').count() === 1);
 
   async function fill() {
-    await page.fill('#rcg-clock', '048213');
-    await waitFor(async () => (await page.locator('#rcg-id').textContent()).includes('Albiar A.'));
+    await page.fill('#rcg-me', 'Albiar Alvarez');
     await page.fill('#rcg-name', 'Maria G.');
     await page.click('#rcg-add');
     await page.fill('#rcg-name', 'Luis R.');
@@ -659,8 +656,16 @@ if (announceOn) {
     await page.fill('#rcg-how', 'Line 2 was back up before the next shift.');
   }
 
-  // A failed save: nothing celebrates and nothing typed is lost.
+  // First and last name: one word is not enough, and nothing is sent.
   await fill();
+  await page.fill('#rcg-me', 'Albiar');
+  await page.click('#rcg-send');
+  check('recognition-needs-first-and-last-name',
+    sent === null && (await page.evaluate(() => document.activeElement.id)) === 'rcg-me' &&
+    (await page.locator('#rcg-error').textContent()).length > 0);
+  await page.fill('#rcg-me', 'Albiar Alvarez');
+
+  // A failed save: nothing celebrates and nothing typed is lost.
   recognitionReply = { status: 500, body: { ok: false } };
   await page.click('#rcg-send');
   await waitFor(async () => (await page.locator('#rcg-error').textContent()).length > 0);
@@ -681,10 +686,11 @@ if (announceOn) {
   check('recognition-success-closes-the-panel', (await page.locator('.rcg-root.rcg-open').count()) === 0);
   check('recognition-group-sends-every-name',
     sent && sent.nominees.length === 2 && sent.nominees[1].name === 'Luis R.' &&
-    sent.clockNumber === '048213' && sent.category === 'Going above and beyond' &&
+    sent.submitterName === 'Albiar Alvarez' && !('clockNumber' in sent) && sent.category === 'Going above and beyond' &&
     /^REC-\d{6}$/.test(sent.referenceId), JSON.stringify(sent && sent.nominees));
   // Shared kiosk: the next person does not inherit this one's badge.
-  check('recognition-success-forgets-the-submitter', (await page.inputValue('#rcg-clock')) === '');
+  check('recognition-success-forgets-the-submitter', (await page.inputValue('#rcg-me')) === '');
+  check('recognition-never-asks-the-roster', validateCalls === 0, `${validateCalls}`);
 
   // Escape closes, and focus goes back to the badge.
   await page.click('#rcg-badge');

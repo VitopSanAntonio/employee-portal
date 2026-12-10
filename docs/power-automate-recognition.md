@@ -34,8 +34,7 @@ One list holds everything, raffle winners included.
 | Category | Choice | Exactly the four values in `RECOGNITION_CATEGORIES` |
 | What they did | Multiple lines | `description` |
 | How it helped | Multiple lines | `benefit` |
-| Submitted by | Text | Roster display name |
-| Submitter clock number | Text | |
+| Submitted by | Text | `submitterName`, first and last name as typed |
 | Language | Text | `en` or `es` |
 | Source | Choice | Portal / Paper (HR keys paper certificates in here too) |
 | Raffle status | Choice | Eligible (default) / Not eligible |
@@ -51,9 +50,9 @@ Quarter, Category, Reference, which is what HR exports to print slips from).
 Trigger: *When an HTTP request is received* (premium, as the existing flows are).
 
 1. Check `X-Portal-Secret` equals the stored secret; otherwise answer 401.
-2. **Before any write**, look `clockNumber` up on the roster. Not found:
-   answer 404 `{"found": false}`. The Worker turns that into
-   `unknown_clock_number`.
+2. No roster lookup. The form asks for the submitter's first and last name
+   instead of a clock number (HR, 2026-12-10), so `submitterName` goes
+   straight into Submitted by.
 3. Duplicate check on `_ref`: rows already exist for it, answer 200 with the
    same reference and write nothing (a retry after a timeout).
 4. Compute the quarter from `_submittedAt` converted to Central time.
@@ -66,7 +65,7 @@ Request body as the Worker forwards it:
 
 ```json
 {
-  "clockNumber": "048213",
+  "submitterName": "Albiar Alvarez",
   "nominees": [{ "name": "Maria G." }, { "name": "Luis R." }],
   "category": "Going above and beyond",
   "description": "Stayed late to clear the jam on line 2.",

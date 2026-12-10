@@ -1020,7 +1020,7 @@ const VALID_SAFETY = {
 {
   upstreamReply = () => new Response('{}', { status: 200 });
   const VALID_REC = {
-    clockNumber: '048213',
+    submitterName: 'Albiar Alvarez',
     nominees: [{ name: 'Maria G.' }],
     category: 'Going above and beyond',
     description: 'Stayed late to clear the jam on line 2.',
@@ -1079,20 +1079,23 @@ const VALID_SAFETY = {
   const thin = await post('recognition', { ...VALID_REC, description: 'thanks' });
   check('recognition-description-has-a-floor', thin.status === 400, `${thin.status}`);
 
-  const badClock = await post('recognition', { ...VALID_REC, clockNumber: "1' or 1 eq 1" });
-  check('recognition-clock-number-digits-only', badClock.status === 400 && forwarded === null,
-    `${badClock.status}`);
+  // No clock number any more: the submitter's typed name is required instead.
+  forwarded = null;
+  const anon = await post('recognition', { ...VALID_REC, submitterName: '  ' });
+  check('recognition-needs-the-submitter-name', anon.status === 400 && forwarded === null,
+    `${anon.status}`);
+  const noClock = await post('recognition', VALID_REC);
+  check('recognition-needs-no-clock-number', noClock.status === 200 &&
+    forwarded && forwarded.body.submitterName === 'Albiar Alvarez' &&
+    !('clockNumber' in forwarded.body), `${noClock.status}`);
+  await post('recognition', { ...VALID_REC, submitterName: '=cmd|x' });
+  check('recognition-submitter-name-is-formula-guarded',
+    forwarded && forwarded.body.submitterName.startsWith("'="));
 
   // Formula guard reaches inside the nominees array.
   await post('recognition', { ...VALID_REC, nominees: [{ name: '=HYPERLINK("x")' }] });
   check('recognition-names-are-formula-guarded',
     forwarded && forwarded.body.nominees[0].name.startsWith("'="));
-
-  upstreamReply = () => new Response(JSON.stringify({ found: false }), { status: 404 });
-  const stranger = await post('recognition', { ...VALID_REC, clockNumber: '999999' });
-  check('recognition-unknown-clock-number-reads-as-a-bad-badge',
-    stranger.status === 400 && (await stranger.json()).error === 'unknown_clock_number',
-    `${stranger.status}`);
 
   upstreamReply = () => new Response('boom', { status: 500 });
   const down = await post('recognition', VALID_REC);
