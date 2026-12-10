@@ -89,9 +89,16 @@ Request body as the Worker forwards it:
 3. Cut, and the GM draws one at the meeting.
 4. HR adds the quarter to Raffle history with the winning slip number.
 
-## Go-live, separately approved
+## Go-live
 
-- One `<script src="recognition.js">` plus `recognition.css` (and
-  `form-utils.js` where a page lacks it) on every portal page.
-- Add both files to `SHELL` in `sw.js` and bump `CACHE_VERSION`.
-- Delete `recognition-preview.html`, and the two tests that keep it unlinked.
+The flame is on every portal page in this PR (approved 2026-12-10), and
+`sw.js` precaches it (`portal-v13`). Merging deploys the pages and the Worker
+together, so before merging:
+
+1. Create the SharePoint lists and the flow above.
+2. Add `FLOW_RECOGNITION` and `RECOGNITION_SECRET` to the Worker
+   (`npx wrangler secret put ...`) and the same secret to the flow's check.
+3. Send one test recognition through `/submit/recognition` and confirm the row.
+
+Until step 2 is done, a submission returns an error and the employee sees
+the save-error message (no celebration, so nobody thinks it went through).

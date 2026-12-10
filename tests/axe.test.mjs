@@ -11,7 +11,7 @@ const browser = await launchBrowser();
 const context = await browser.newContext();
 const results = [];
 
-const PAGES = ['index', 'safety-concern', 'suggestion-form', 'maintenance-request', 'status-check', 'time-off', 'time-off-request', 'recognition-preview'];
+const PAGES = ['index', 'safety-concern', 'suggestion-form', 'maintenance-request', 'status-check', 'time-off', 'time-off-request'];
 
 // Most of the time-off page is behind the clock-number gate, so scanning it at
 // rest would only cover the badge field. Stub the proxy and open the gate so
@@ -34,16 +34,6 @@ async function prepare(page, name) {
 }
 
 async function reveal(page, name) {
-  // The recognition form lives in a dialog; scan it open, not just the badge.
-  if (name === 'recognition-preview') {
-    // Reduced motion stills the floating badge (it is never "stable" for a
-    // click otherwise) and skips the panel's opening transition, so axe sees
-    // the dialog at full opacity rather than mid-fade.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.click('#rcg-badge');
-    await page.waitForSelector('.rcg-open #rcg-panel', { state: 'visible', timeout: 5000 });
-    return;
-  }
   if (name !== 'time-off-request') return;
   await page.fill('#clockNumber', '048213');
   await page.waitForSelector('#gate.show', { timeout: 5000 });
@@ -130,6 +120,28 @@ for (const lang of announceOn ? ['en', 'es'] : []) {
     for (const node of v.nodes.slice(0, 3)) console.log(`    → ${node.target.join(' ')}`);
   }
   results.push({ page: 'index (announce)', lang, pass: blocking.length === 0,
+    blocking: blocking.map(v => v.id).join(', ') || '—' });
+  await page.close();
+}
+
+// The 300 Degrees form is a dialog on every page; scan it open, in both
+// languages. Reduced motion stills the floating badge (it is never "stable"
+// for a click otherwise) and skips the opening transition, so axe sees the
+// dialog at full opacity rather than mid-fade.
+for (const lang of ['en', 'es']) {
+  const page = await context.newPage();
+  if (lang === 'es') await page.addInitScript(() => localStorage.setItem('portalLang', 'es'));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`http://localhost:${PORT}/status-check.html`);
+  await page.click('#rcg-badge');
+  await page.waitForSelector('.rcg-open #rcg-panel', { state: 'visible', timeout: 5000 });
+  const scan = await new AxeBuilder({ page }).analyze();
+  const blocking = scan.violations.filter(v => v.impact === 'serious' || v.impact === 'critical');
+  for (const v of blocking) {
+    console.log(`  recognition dialog [${lang}] ${v.id} (${v.impact}): ${v.help}`);
+    for (const node of v.nodes.slice(0, 3)) console.log(`    → ${node.target.join(' ')}`);
+  }
+  results.push({ page: 'recognition dialog', lang, pass: blocking.length === 0,
     blocking: blocking.map(v => v.id).join(', ') || '—' });
   await page.close();
 }
