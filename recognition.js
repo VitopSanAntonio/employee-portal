@@ -13,7 +13,10 @@
      - one raffle slip per person named, so several names = several slips
    The Spanish strings are drafts pending HR's approval.
 
-   Shared kiosk: the clock number and the form are wiped after a
+   No clock number (HR's call, 2026-12-10): the submitter just types their
+   first and last name, so it stays quick at the kiosk.
+
+   Shared kiosk: the submitter's name and the form are wiped after a
    successful send and after five idle minutes, the same as time off.
 ──────────────────────────────────────────────────────────────────── */
 
@@ -33,7 +36,6 @@
 
   const MAX_NOMINEES = 10;
   const IDLE_MS = 5 * 60 * 1000;
-  const MIN_AUTO_LENGTH = 3;
 
   const T = {
     en: {
@@ -41,12 +43,7 @@
       title: 'Recognize a coworker',
       sub: '300 Degrees · {q} raffle',
       close: 'Close',
-      clock: 'Your time clock number',
-      clockHelp: 'Printed on your timeclock card.',
-      checking: 'Checking…',
-      as: '✓ Submitting as {name}',
-      unknown: 'That number was not recognized. Check your card or see your supervisor.',
-      noCheck: "We couldn't check that number right now. Try again in a moment.",
+      me: 'Your first and last name',
       who: 'Who are you recognizing?',
       whoHelp: 'Add each person. Everyone you name gets their own raffle slip.',
       whoPh: 'First name and last initial',
@@ -60,7 +57,7 @@
       date: 'Date: {d}, added automatically.',
       send: 'Send recognition 🔥',
       sending: 'Saving…',
-      eClock: 'Enter your time clock number and wait for your name to appear.',
+      eMe: 'Enter your first and last name.',
       eWho: 'Add at least one coworker.',
       eCat: 'Choose a category.',
       eWhat: 'Add a few words about what they did.',
@@ -74,12 +71,7 @@
       title: 'Reconoce a un compañero',
       sub: '300 Grados · rifa del {q}',
       close: 'Cerrar',
-      clock: 'Tu número de reloj checador',
-      clockHelp: 'Está impreso en tu tarjeta de reloj checador.',
-      checking: 'Verificando…',
-      as: '✓ Enviando como {name}',
-      unknown: 'Ese número no fue reconocido. Revisa tu tarjeta o consulta con tu supervisor.',
-      noCheck: 'No pudimos verificar ese número en este momento. Inténtalo de nuevo.',
+      me: 'Tu nombre y apellido',
       who: '¿A quién reconoces?',
       whoHelp: 'Agrega a cada persona. Cada persona que nombres recibe su propio boleto para la rifa.',
       whoPh: 'Nombre e inicial del apellido',
@@ -93,7 +85,7 @@
       date: 'Fecha: {d}, se agrega automáticamente.',
       send: 'Enviar reconocimiento 🔥',
       sending: 'Guardando…',
-      eClock: 'Ingresa tu número de reloj checador y espera a que aparezca tu nombre.',
+      eMe: 'Escribe tu nombre y apellido.',
       eWho: 'Agrega al menos a un compañero.',
       eCat: 'Elige una categoría.',
       eWhat: 'Escribe unas palabras sobre lo que hizo.',
@@ -218,10 +210,8 @@
         '<div><h2 class="rcg-title" id="rcg-title"></h2><span class="rcg-sub" id="rcg-sub"></span></div>' +
         '<button type="button" class="rcg-close" id="rcg-close">×</button></div>' +
       '<form class="rcg-form" id="rcg-form" novalidate>' +
-        '<div><label class="rcg-label" for="rcg-clock" data-t="clock"></label>' +
-          '<input type="text" id="rcg-clock" inputmode="numeric" autocomplete="off" maxlength="10" aria-describedby="rcg-clock-help rcg-id">' +
-          '<div class="rcg-help" id="rcg-clock-help" data-t="clockHelp"></div>' +
-          '<div class="rcg-id" id="rcg-id" aria-live="polite"></div></div>' +
+        '<div><label class="rcg-label" for="rcg-me" data-t="me"></label>' +
+          '<input type="text" id="rcg-me" maxlength="80" autocomplete="off" autocapitalize="words"></div>' +
         '<div><label class="rcg-label" for="rcg-name" data-t="who"></label>' +
           '<div class="rcg-add"><input type="text" id="rcg-name" maxlength="80" autocomplete="off" aria-describedby="rcg-who-help" data-tp="whoPh">' +
           '<button type="button" id="rcg-add" data-t="add"></button></div>' +
@@ -243,11 +233,10 @@
 
   const $ = id => document.getElementById(id);
   const badge = $('rcg-badge'), panel = $('rcg-panel'), form = $('rcg-form');
-  const clockInput = $('rcg-clock'), idLine = $('rcg-id'), nameInput = $('rcg-name');
+  const meInput = $('rcg-me'), nameInput = $('rcg-name');
   const chips = $('rcg-chips'), errorLine = $('rcg-error'), sendBtn = $('rcg-send'), toast = $('rcg-toast');
 
   let nominees = [];
-  let identity = null;           // { clockNumber, displayName }
   let busy = false;
   let returnFocusTo = null;
 
@@ -261,7 +250,6 @@
     $('rcg-sub').textContent = t('sub', { q: quarterLabel() });
     $('rcg-date').textContent = t('date', { d: todayLabel() });
     if (!busy) sendBtn.textContent = t('send');
-    if (identity) idLine.textContent = t('as', { name: identity.displayName });
     renderChips();
   }
 
@@ -300,7 +288,7 @@
     paintText();
     root.classList.add('rcg-open');
     resetIdle();
-    setTimeout(() => (identity ? nameInput : clockInput).focus({ preventScroll: true }), 60);
+    setTimeout(() => (meInput.value.trim() ? nameInput : meInput).focus({ preventScroll: true }), 60);
   }
 
   function close() {
@@ -329,49 +317,6 @@
   function openFromHash() { if (location.hash === '#recognize') open(); }
   window.addEventListener('hashchange', openFromHash);
 
-  // ── Who is submitting ──────────────────────────────────────
-  // The same roster check time off uses. Only the newest answer may paint.
-
-  let checkToken = 0;
-  let debounce = null;
-
-  function setId(cls, text) {
-    idLine.className = 'rcg-id' + (cls ? ' ' + cls : '');
-    idLine.textContent = text || '';
-  }
-
-  async function checkClock(value) {
-    const clockNumber = value.trim();
-    identity = null;
-    if (!/^\d{1,10}$/.test(clockNumber)) { setId(null, ''); return; }
-    const token = ++checkToken;
-    setId(null, t('checking'));
-    const res = await window.PortalForm.lookupGatedJSON('validate', { clockNumber: clockNumber });
-    if (token !== checkToken) return;
-    if (res.cancelled) { setId(null, ''); return; }
-    if (!res.ok) { setId('rcg-bad', res.message || t('noCheck')); return; }
-    if (res.data && res.data.found) {
-      identity = { clockNumber: clockNumber, displayName: String(res.data.displayName || clockNumber) };
-      setId('rcg-good', t('as', { name: identity.displayName }));
-    } else {
-      setId('rcg-bad', t('unknown'));
-    }
-  }
-
-  clockInput.addEventListener('input', () => {
-    const cleaned = clockInput.value.replace(/\D/g, '');
-    if (cleaned !== clockInput.value) clockInput.value = cleaned;
-    identity = null;
-    checkToken++;
-    setId(null, '');
-    clearTimeout(debounce);
-    if (cleaned.length >= MIN_AUTO_LENGTH) debounce = setTimeout(() => checkClock(cleaned), 500);
-  });
-  clockInput.addEventListener('blur', () => {
-    clearTimeout(debounce);
-    if (clockInput.value.trim() && !identity) checkClock(clockInput.value);
-  });
-
   // ── Names ──────────────────────────────────────────────────
 
   $('rcg-add').addEventListener('click', () => { addNominee(); nameInput.focus(); });
@@ -394,7 +339,9 @@
 
   function validate() {
     addNominee();               // a name typed but not added still counts
-    if (!identity) return fail('eClock', clockInput);
+    // First and last name: at least two words. Nothing checks it against the
+    // roster; HR reads it.
+    if (meInput.value.trim().split(/\s+/).length < 2) return fail('eMe', meInput);
     if (!nominees.length) return fail('eWho', nameInput);
     if (!selectedCategory()) return fail('eCat', form.querySelector('input[name="rcg-cat"]'));
     if ($('rcg-what').value.trim().length < 10) return fail('eWhat', $('rcg-what'));
@@ -414,7 +361,7 @@
     const refId = window.PortalForm.fallbackRefId('REC');
     const result = await window.PortalForm.submitJSON('recognition', {
       referenceId: refId,
-      clockNumber: identity.clockNumber,
+      submitterName: meInput.value.replace(/\s+/g, ' ').trim(),
       nominees:    nominees.map(name => ({ name: name })),
       category:    selectedCategory(),
       description: $('rcg-what').value.trim(),
@@ -432,8 +379,7 @@
       // A 400 carries the proxy's English text, so known codes get the page's
       // own bilingual wording. Offline and rate-limit messages from
       // form-utils.js are already in the right language.
-      if (result.error === 'unknown_clock_number') errorLine.textContent = t('unknown');
-      else if (result.error) errorLine.textContent = t('eSave');
+      if (result.error) errorLine.textContent = t('eSave');
       else errorLine.textContent = result.message || t('eSave');
       return;
     }
@@ -448,9 +394,6 @@
   function clearForm() {
     form.reset();
     nominees = [];
-    identity = null;
-    checkToken++;
-    setId(null, '');
     errorLine.textContent = '';
     renderChips();
   }

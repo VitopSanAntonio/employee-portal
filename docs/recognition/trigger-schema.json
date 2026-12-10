@@ -1,7 +1,7 @@
 {
   "type": "object",
   "properties": {
-    "clockNumber": { "type": "string" },
+    "submitterName": { "type": "string" },
     "nominees": {
       "type": "array",
       "items": {
@@ -19,5 +19,5 @@
     "_form": { "type": "string" },
     "_sourceIp": { "type": "string" }
   },
-  "required": ["clockNumber", "nominees", "category", "description", "benefit", "_ref", "_submittedAt"]
+  "required": ["submitterName", "nominees", "category", "description", "benefit", "_ref", "_submittedAt"]
 }
