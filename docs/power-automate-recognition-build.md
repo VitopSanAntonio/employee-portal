@@ -1,11 +1,11 @@
 # 300 Degrees recognition: build guide
 
 The click-by-click version of `power-automate-recognition.md`. That page says
-*what* the lists and flow must do. This one is the build: create three
-SharePoint lists, build one flow, connect it to the Worker, then print the
+*what* the lists and flow must do. This one is the build: create one
+SharePoint list, build one flow, connect it to the Worker, then print the
 first quarter's slips from the Word template.
 
-Budget about two hours. Nothing here touches the live portal: the Worker
+Budget about an hour and a half. Nothing here touches the live portal: the Worker
 route stays dormant until both secrets are set, and the flame stays unlinked
 until go-live is approved separately.
 
@@ -19,9 +19,10 @@ Files that go with this guide:
 
 ---
 
-## Part 1: SharePoint lists (Vitop site)
+## Part 1: the SharePoint list (Vitop site)
 
-Build all three on the **Vitop** site with *New > List > Blank list*.
+One list holds everything: every nomination, who is not eligible, and who
+won. Build it on the **Vitop** site with *New > List > Blank list*.
 
 > **Name columns without spaces first, then rename.** A column created as
 > `What they did` gets the internal name `What_x0020_they_did`, and that ugly
@@ -48,7 +49,8 @@ internally, and it stays required).
 | `Language` | Language | Single line of text | `en` or `es` |
 | `Source` | Source | Choice | `Portal`, `Paper`. Default: `Paper` (so a row HR keys in by hand is right without thinking; the flow always sets `Portal`) |
 | `RaffleStatus` | Raffle status | Choice | `Eligible`, `Not eligible`. Default: `Eligible` |
-| `NotEligibleReason` | Not eligible reason | Single line of text | |
+| `NotEligibleReason` | Not eligible reason | Single line of text | Salaried, part-time, left before quarter end |
+| `RaffleWinner` | Raffle winner | Yes/No | Default: No. HR ticks the one row the GM's slip points to |
 
 The category spellings must match the Worker's `RECOGNITION_CATEGORIES`
 character for character, including the capital I in *Great Idea*.
@@ -61,6 +63,7 @@ character for character, including the capital I in *Great Idea*.
 | By employee | none | Group by Nominee | Nominee, Quarter, Category, Submitted |
 | By category | none | Group by Category | Nominee, Quarter, Submitted |
 | Not eligible | Raffle status is equal to `Not eligible` | Quarter | Nominee, Quarter, Not eligible reason |
+| Winners | Raffle winner is equal to Yes | Quarter, newest first | Nominee, Quarter, Category, Reference, What they did |
 | **Raffle slips** | Quarter is equal to `2026 Q4` **and** Raffle status is equal to `Eligible` | Submitted, oldest first | **Nominee, Quarter, Category, Reference** (only these four, in this order) |
 
 SharePoint views cannot work out "the current quarter" on their own, so the
@@ -68,39 +71,16 @@ two quarter filters are edited once a quarter (ten seconds: *Edit current
 view*, change the text). The Raffle slips view's four columns are exactly the
 merge fields in the Word template; keep their display names as they are.
 
-### 1b. `300 Degrees Not Raffle-Eligible`
+### 1b. Eligibility is checked by hand
 
-The short list HR keeps of people who can be nominated but cannot win
-(salaried, part-time). Rename **Title** to **Name**.
+Every new row arrives as *Eligible*. The flow does not try to match names
+against a list of salaried or part-time people, because nominations spell
+names too many ways for that to be reliable. HR sets *Raffle status* to
+*Not eligible* by hand at quarter end (Part 4, step 1).
 
-| Create as | Rename to | Type |
-|---|---|---|
-| `Title` | Name | Single line of text (required) |
-| `Reason` | Reason | Single line of text |
+### 1c. Permissions: HR only
 
-Type names the way nominations spell them: first name and last initial with a
-period (`Maria G.`). The flow compares them ignoring capitals and spaces at the
-ends, nothing fuzzier, so `Maria G` without the period would not match. The
-quarter-end check (step 1 of Part 4) catches anything this misses.
-
-### 1c. `300 Degrees Raffle History`
-
-Rename **Title** to **Quarter**.
-
-| Create as | Rename to | Type |
-|---|---|---|
-| `Title` | Quarter | Single line of text (required), e.g. `2026 Q4` |
-| `SlipsPrinted` | Slips printed | Number, 0 decimals |
-| `WinningSlip` | Winning slip number | Number, 0 decimals |
-| `Winner` | Winner | Single line of text |
-| `WinnerReference` | Winner reference | Single line of text (the `REC-` on the slip) |
-| `MeetingDate` | Meeting date | Date only |
-| `RecordedBy` | Recorded by | Person |
-| `Notes` | Notes | Multiple lines of text |
-
-### 1d. Permissions: HR only
-
-For **each** of the three lists: *Settings (gear) > List settings >
+On the list: *Settings (gear) > List settings >
 Permissions for this list > Stop Inheriting Permissions*, then remove the
 site's *Members* and *Visitors* groups and *Grant Permissions* to HR with
 *Edit*. Keep yourself (Owners). The flow runs on your SharePoint connection,
@@ -237,21 +217,14 @@ answer well inside that.
 
 ### 9. `Scope_Save` (Scope)
 
-Inside it, in order:
+Inside it:
 
-**9a. `Get_not_eligible`** (SharePoint, Get items): list **300 Degrees Not
-Raffle-Eligible**, *Top Count* `500`.
-
-**9b. `For_each_nominee`** (Apply to each), input
+**`For_each_nominee`** (Apply to each), input
 `triggerBody()?['nominees']`. *Settings > Concurrency control*: **On,
 degree 1**, so a group's rows go in in the order they were typed.
 
-Inside the loop:
+Inside the loop, one action:
 
-- **`Find_not_eligible`** (Data Operation, Filter array)
-  - From: `body('Get_not_eligible')?['value']`
-  - *Edit in advanced mode*:
-    `@equals(toLower(trim(item()?['Title'])), toLower(trim(items('For_each_nominee')?['name'])))`
 - **`Create_recognition`** (SharePoint, Create item), list **300 Degrees
   Recognitions**:
 
@@ -268,8 +241,9 @@ Inside the loop:
 | Submitter clock number | `triggerBody()?['clockNumber']` |
 | Language | `coalesce(triggerBody()?['lang'], 'en')` |
 | Source Value | `Portal` (custom value, plain text is fine here) |
-| Raffle status Value | `if(empty(body('Find_not_eligible')), 'Eligible', 'Not eligible')` |
-| Not eligible reason | `if(empty(body('Find_not_eligible')), '', first(body('Find_not_eligible'))?['Reason'])` |
+| Raffle status Value | `Eligible` (custom value) |
+
+Leave *Not eligible reason* and *Raffle winner* empty; HR fills those.
 
 ### 10. `Scope_Save_Failed` (Scope)
 
@@ -318,9 +292,7 @@ Check_existing_reference
 Check_already_saved ..... yes → 200 same reference, stop
 Respond_accepted (200)
 Scope_Save
-  Get_not_eligible
   For_each_nominee (concurrency 1)
-    Find_not_eligible
     Create_recognition
 Scope_Save_Failed (runs after Scope_Save failed / timed out)
   Email_save_failed
@@ -362,7 +334,6 @@ Check, in order:
 | Wrong secret | 401 |
 | `clockNumber = '1'` | 404 |
 | `category = 'Other'` | 400 |
-| Add `Test P.` to Not Raffle-Eligible, new `_ref` | Test P.'s new row is *Not eligible* with the reason |
 | `_submittedAt = '2027-01-01T03:00:00Z'` (9 PM on 31 Dec in Texas) | Quarter `2026 Q4` |
 
 Delete the test rows afterwards.
@@ -385,9 +356,8 @@ row appear.
 
 1. **After the quarter closes**, open *Not eligible* and *Raffle slips*.
    Anyone who left before the last day of the quarter, or who is salaried or
-   part-time and was missed: set their rows to *Not eligible* with a reason.
-   (Add salaried / part-time people to the Not Raffle-Eligible list while you
-   are at it, so next quarter flags them on arrival.)
+   part-time: set their rows to *Not eligible* with a reason. Group by
+   Nominee helps spot the same person spelled two ways.
 2. In *Raffle slips*, check the view filter says the right quarter, then
    *Export > Export to CSV*. Save it somewhere simple, e.g.
    `Raffle 2026 Q4.csv`.
@@ -395,16 +365,15 @@ row appear.
    *Mailings > Start Mail Merge > Letters*, then *Select Recipients > Use an
    Existing List* and pick the CSV. *Preview Results* should show real names.
 4. *Finish & Merge > Edit Individual Documents > All*. Word builds one page per
-   10 slips, numbered 1, 2, 3… in the order of the view (oldest first). Note
-   the last slip number: that is *Slips printed*. It must equal the number of
-   rows in the CSV; if it does not (some Word versions number differently),
+   10 slips, numbered 1, 2, 3… in the order of the view (oldest first). The
+   last slip number must equal the number of rows in the CSV; if it does not (some Word versions number differently),
    select all (Ctrl+A) in the **template**, Shift+F9 to show field codes,
    replace `MERGESEQ` with `MERGEREC`, Shift+F9 again and merge again.
 5. Print, cut along the dashed lines, fold, into the bowl.
-6. After the GM draws: add a row to **Raffle History** with the quarter, slips
-   printed, the winning slip number, the winner's name and the `REC-` reference
-   printed on the slip, the meeting date, and who recorded it. Keep the
-   merged Word file with the history row (attach it) in case anyone asks.
+6. After the GM draws: the slip shows the name and the `REC-` reference.
+   Find that row in *Raffle slips* (slip 7 is the 7th row) and tick
+   **Raffle winner**. The *Winners* view is then the history. Keep the merged
+   Word file in case anyone asks which slips were in the bowl.
 
 Then edit the two quarter filters (*This quarter*, *Raffle slips*) to the new
 quarter.
