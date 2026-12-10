@@ -21,15 +21,15 @@
   right: 20px;
   top: 54%;
   z-index: 150;
-  width: 86px;
-  height: 96px;
+  width: 118px;
+  height: 132px;
   border: 0;
   padding: 0;
   background: none;
   cursor: pointer;
   display: block;
   transition: transform var(--duration-standard) var(--ease-standard), opacity 0.25s;
-  animation: rcg-bob 5s ease-in-out infinite;
+  animation: rcg-bob 3.6s ease-in-out infinite;
   -webkit-tap-highlight-color: transparent;
 }
 .rcg-badge:hover { transform: scale(1.06); }
@@ -38,7 +38,12 @@
 .rcg-badge.rcg-away { opacity: 0; pointer-events: none; transform: scale(0.8); }
 .rcg-medal { display: block; width: 100%; height: 100%; overflow: visible; }
 
-@keyframes rcg-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
+/* A clear float: about 14px of travel and a slight sway, so it reads as
+   moving at a glance. Phones get a shorter travel below. */
+@keyframes rcg-bob {
+  0%, 100% { translate: 0 0; rotate: -2deg; }
+  50% { translate: 0 var(--rcg-bob, -14px); rotate: 2deg; }
+}
 
 /* Warm halo behind the disc. */
 .rcg-glow {
@@ -127,7 +132,7 @@
 
 .rcg-toast {
   position: fixed;
-  right: 124px;
+  right: 156px;
   top: calc(54% + 6px);
   z-index: 151;
   max-width: 330px;
@@ -160,9 +165,9 @@
 .rcg-panel {
   position: fixed;
   z-index: 161;
-  right: 124px;
+  right: 156px;
   top: 50%;
-  width: min(390px, calc(100vw - 150px));
+  width: min(390px, calc(100vw - 182px));
   max-height: calc(100dvh - 48px);
   display: flex;
   flex-direction: column;
@@ -244,6 +249,7 @@
     bottom: max(20px, env(safe-area-inset-bottom));
     width: 72px;
     height: 80px;
+    --rcg-bob: -9px;
   }
   .rcg-badge.rcg-lift { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 120px); }
   .rcg-toast { left: 16px; right: 16px; top: auto; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 96px); max-width: none; }

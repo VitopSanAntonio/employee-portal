@@ -91,7 +91,7 @@ Request body as the Worker forwards it:
 ## Go-live
 
 The flame is on every portal page in this PR (approved 2026-12-10), and
-`sw.js` precaches it (`portal-v13`). Merging deploys the pages and the Worker
+`sw.js` precaches it. Merging deploys the pages and the Worker
 together, so before merging:
 
 1. Create the SharePoint list and the flow above.
