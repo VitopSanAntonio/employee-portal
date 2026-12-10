@@ -3,9 +3,10 @@
    translations are already in place. The wording lives in the
    #announce block of index.html; this file decides when it shows.
 
-   Currently: 2027 time off opens on 1 December (LEAVE_YEARS in
-   worker/index.js). Earlier it announced the move off Microsoft
-   Forms — reuse it the same way: new copy, new SEEN_KEY, new ENDS.
+   Currently: 300 Degrees, the floating flame, is live (December
+   2026). Before that it announced 2027 time off, and before that
+   the move off Microsoft Forms. Reuse it the same way: new copy,
+   new SEEN_KEY, new ENDS.
 ──────────────────────────────────────────────────────────────── */
 
 (function () {
@@ -14,11 +15,12 @@
   /* ── THE ANNOUNCEMENT SWITCH ──────────────────────────────────
      ENDS is a backstop, not the plan. An announcement nobody
      remembers to take down is worse than one that never ran, so
-     this one stops on its own whatever anybody forgets — two weeks
-     after 2027 opens, by which point it is old news. Plant time.
+     this one stops on its own whatever anybody forgets: a month
+     after launch, past the holidays, when the flame is familiar.
+     Plant time.
   ────────────────────────────────────────────────────────────── */
   const ANNOUNCE = true;
-  const ENDS = new Date('2026-12-15T00:00:00-06:00');
+  const ENDS = new Date('2027-01-15T00:00:00-06:00');
 
   // Re-offered rather than dismissed forever. The floor kiosk is shared, so a
   // single "Got it" from the first person through would otherwise hide this
@@ -26,7 +28,7 @@
   // visit while the kiosk still re-announces it during the run-up.
   // A new key per announcement, so having dismissed the last one does not
   // hide this one.
-  const SEEN_KEY = 'leave2027_announce_seen';
+  const SEEN_KEY = 'flame_announce_seen';
   const QUIET_DAYS = 7;
 
   const store = window.PortalStorage;
