@@ -5,7 +5,7 @@
 // The Worker is the only server-side code in the repo and the only thing
 // standing between a stranger with curl and a row in SharePoint, so the
 // rules it enforces are worth pinning down.
-import worker, { safeEqual, leaveWindow, checkTimeOffDates, LEAVE_YEARS } from '../worker/index.js';
+import worker, { safeEqual, leaveWindow, checkTimeOffDates, LEAVE_YEARS, RECOGNITION_CATEGORIES } from '../worker/index.js';
 import { report } from './helpers.mjs';
 import fs from 'fs';
 
@@ -22,6 +22,8 @@ const ENV = {
   TIMEOFF_LOOKUP_FLOW_URL: 'https://flow.example/timeoff-lookup',
   TIMEOFF_CANCEL_FLOW_URL: 'https://flow.example/timeoff-cancel',
   TIMEOFF_SECRET: 'timeoff-shared-secret',
+  FLOW_RECOGNITION: 'https://flow.example/recognition',
+  RECOGNITION_SECRET: 'recognition-shared-secret',
   ACCESS_CODE: 'TEST-CODE',
 };
 
@@ -1012,6 +1014,103 @@ const VALID_SAFETY = {
       res.status === expect && (expect === 200 || body.error === 'too_many_hours'),
       `${res.status} ${body.error || ''}`.trim());
   }
+}
+
+// ── 300 Degrees recognition ──────────────────────────────────
+{
+  upstreamReply = () => new Response('{}', { status: 200 });
+  const VALID_REC = {
+    clockNumber: '048213',
+    nominees: [{ name: 'Maria G.' }],
+    category: 'Going above and beyond',
+    description: 'Stayed late to clear the jam on line 2.',
+    benefit: 'Line 2 was back up before the next shift.',
+    lang: 'en',
+  };
+
+  const ok = await post('recognition', VALID_REC);
+  const okBody = await ok.clone().json();
+  check('recognition-accepted-and-forwarded',
+    ok.status === 200 && /^REC-\d{6}$/.test(okBody.referenceId) &&
+    forwarded.url === ENV.FLOW_RECOGNITION && forwarded.body._ref === okBody.referenceId &&
+    forwarded.body._form === 'recognition',
+    `${ok.status} ${okBody.referenceId}`);
+  check('recognition-sends-the-shared-secret',
+    forwarded.headers['X-Portal-Secret'] === ENV.RECOGNITION_SECRET);
+
+  // A group recognition: every person named reaches the flow, which writes one
+  // row (and so one raffle slip) per person.
+  const group = await post('recognition', { ...VALID_REC,
+    nominees: [{ name: 'Maria G.' }, { name: 'Luis R.' }, { name: 'Rosa M.' }] });
+  check('recognition-group-forwards-every-name',
+    group.status === 200 && forwarded.body.nominees.length === 3 &&
+    forwarded.body.nominees[2].name === 'Rosa M.', `${group.status}`);
+
+  const tooMany = await post('recognition', { ...VALID_REC,
+    nominees: Array.from({ length: 11 }, (_, i) => ({ name: 'Person ' + i })) });
+  check('recognition-caps-names-per-submission', tooMany.status === 400 &&
+    (await tooMany.json()).error === 'too_many_nominees', `${tooMany.status}`);
+
+  const none = await post('recognition', { ...VALID_REC, nominees: [] });
+  check('recognition-needs-a-name', none.status === 400 &&
+    (await none.json()).error === 'missing_nominees', `${none.status}`);
+
+  const blank = await post('recognition', { ...VALID_REC, nominees: [{ name: '   ' }] });
+  check('recognition-whitespace-is-not-a-name', blank.status === 400, `${blank.status}`);
+
+  // Each of the four categories exactly as spelled; a near-miss is refused,
+  // because the workbook's ten spellings of four categories split HR's counts.
+  for (const c of RECOGNITION_CATEGORIES) {
+    const r = await post('recognition', { ...VALID_REC, category: c });
+    check(`recognition-category-accepted: ${c}`, r.status === 200, `${r.status}`);
+  }
+  const nearMiss = await post('recognition', { ...VALID_REC, category: 'Helped me with' });
+  check('recognition-category-near-miss-refused', nearMiss.status === 400, `${nearMiss.status}`);
+
+  const page = fs.readFileSync(new URL('../recognition.js', import.meta.url), 'utf8');
+  check('recognition-categories: the page agrees with the Worker',
+    RECOGNITION_CATEGORIES.every(c => page.includes(`value: '${c}'`)) &&
+    (page.match(/\{ value: '/g) || []).length === RECOGNITION_CATEGORIES.length);
+
+  // The program document requires both what they did and how it helped.
+  const noBenefit = await post('recognition', { ...VALID_REC, benefit: '' });
+  check('recognition-needs-how-it-helped', noBenefit.status === 400 &&
+    (await noBenefit.json()).error === 'missing_benefit', `${noBenefit.status}`);
+  const thin = await post('recognition', { ...VALID_REC, description: 'thanks' });
+  check('recognition-description-has-a-floor', thin.status === 400, `${thin.status}`);
+
+  const badClock = await post('recognition', { ...VALID_REC, clockNumber: "1' or 1 eq 1" });
+  check('recognition-clock-number-digits-only', badClock.status === 400 && forwarded === null,
+    `${badClock.status}`);
+
+  // Formula guard reaches inside the nominees array.
+  await post('recognition', { ...VALID_REC, nominees: [{ name: '=HYPERLINK("x")' }] });
+  check('recognition-names-are-formula-guarded',
+    forwarded && forwarded.body.nominees[0].name.startsWith("'="));
+
+  upstreamReply = () => new Response(JSON.stringify({ found: false }), { status: 404 });
+  const stranger = await post('recognition', { ...VALID_REC, clockNumber: '999999' });
+  check('recognition-unknown-clock-number-reads-as-a-bad-badge',
+    stranger.status === 400 && (await stranger.json()).error === 'unknown_clock_number',
+    `${stranger.status}`);
+
+  upstreamReply = () => new Response('boom', { status: 500 });
+  const down = await post('recognition', VALID_REC);
+  check('recognition-flow-outage-is-502', down.status === 502, `${down.status}`);
+
+  // Dormant until both halves are set: no flow URL, or a URL without its
+  // secret, is a 500 and never an unauthenticated call.
+  upstreamReply = () => new Response('{}', { status: 200 });
+  const noSecret = { ...ENV };
+  delete noSecret.RECOGNITION_SECRET;
+  forwarded = null;
+  const res = await worker.fetch(new Request('https://proxy.example/submit/recognition', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: ORIGIN, 'CF-Connecting-IP': '10.9.9.9' },
+    body: JSON.stringify(VALID_REC),
+  }), noSecret, {});
+  check('recognition-refuses-without-its-secret', res.status === 500 && forwarded === null,
+    `${res.status}`);
 }
 
 report(results);

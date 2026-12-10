@@ -618,6 +618,139 @@ if (announceOn) {
   await ctx.close();
 }
 
+// ── 300 Degrees: the floating flame and its form ─────────────
+// The proxy is stubbed: validate answers with a name, and the recognition
+// route answers however each case needs. The celebration must only ever
+// follow a confirmed save.
+{
+  const page = await browser.newPage();
+  // The badge floats on a loop, so it is never "stable" for Playwright's click.
+  // Reduced motion stills it (theme.css), and the celebration is still applied.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let sent = null;
+  let recognitionReply = { status: 200, body: { ok: true, referenceId: 'REC-100001' } };
+  await page.route('**/submit/validate', route => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ found: true, displayName: 'Albiar A.' }),
+  }));
+  await page.route('**/submit/recognition', route => {
+    sent = JSON.parse(route.request().postData());
+    route.fulfill({ status: recognitionReply.status, contentType: 'application/json',
+      body: JSON.stringify(recognitionReply.body) });
+  });
+  await page.goto(`${base}/status-check.html`);
+
+  check('recognition-badge-floats', await page.locator('#rcg-badge').isVisible());
+  check('recognition-panel-starts-closed', (await page.locator('.rcg-open').count()) === 0);
+
+  await page.click('#rcg-badge');
+  await waitFor(() => page.locator('#rcg-panel').isVisible());
+  check('recognition-badge-opens-panel', await page.locator('.rcg-root.rcg-open').count() === 1);
+
+  async function fill() {
+    await page.fill('#rcg-clock', '048213');
+    await waitFor(async () => (await page.locator('#rcg-id').textContent()).includes('Albiar A.'));
+    await page.fill('#rcg-name', 'Maria G.');
+    await page.click('#rcg-add');
+    await page.fill('#rcg-name', 'Luis R.');
+    await page.press('#rcg-name', 'Enter');
+    await page.check('#rcg-cat-0');
+    await page.fill('#rcg-what', 'Stayed late to clear the jam on line 2.');
+    await page.fill('#rcg-how', 'Line 2 was back up before the next shift.');
+  }
+
+  // A failed save: nothing celebrates and nothing typed is lost.
+  await fill();
+  recognitionReply = { status: 500, body: { ok: false } };
+  await page.click('#rcg-send');
+  await waitFor(async () => (await page.locator('#rcg-error').textContent()).length > 0);
+  check('recognition-failure-does-not-celebrate',
+    (await page.locator('.rcg-celebrate').count()) === 0 &&
+    (await page.locator('.rcg-toast.rcg-on').count()) === 0);
+  check('recognition-failure-keeps-the-text',
+    (await page.inputValue('#rcg-what')).startsWith('Stayed late') &&
+    (await page.locator('#rcg-chips li').count()) === 2);
+
+  // The same form, saved.
+  recognitionReply = { status: 200, body: { ok: true, referenceId: 'REC-100001' } };
+  await page.click('#rcg-send');
+  await waitFor(() => page.locator('.rcg-toast.rcg-on').count());
+  check('recognition-success-celebrates',
+    (await page.locator('#rcg-badge.rcg-celebrate').count()) === 1 &&
+    (await page.locator('#rcg-toast').textContent()).includes("You just made someone's day!"));
+  check('recognition-success-closes-the-panel', (await page.locator('.rcg-root.rcg-open').count()) === 0);
+  check('recognition-group-sends-every-name',
+    sent && sent.nominees.length === 2 && sent.nominees[1].name === 'Luis R.' &&
+    sent.clockNumber === '048213' && sent.category === 'Going above and beyond' &&
+    /^REC-\d{6}$/.test(sent.referenceId), JSON.stringify(sent && sent.nominees));
+  // Shared kiosk: the next person does not inherit this one's badge.
+  check('recognition-success-forgets-the-submitter', (await page.inputValue('#rcg-clock')) === '');
+
+  // Escape closes, and focus goes back to the badge.
+  await page.click('#rcg-badge');
+  await waitFor(() => page.locator('.rcg-root.rcg-open').count());
+  await page.keyboard.press('Escape');
+  check('recognition-escape-closes',
+    (await page.locator('.rcg-root.rcg-open').count()) === 0 &&
+    (await page.evaluate(() => document.activeElement && document.activeElement.id)) === 'rcg-badge');
+
+  // Spanish follows the portal's language toggle.
+  await page.click('#lang-toggle');
+  check('recognition-follows-language',
+    (await page.locator('#rcg-title').textContent()) === 'Reconoce a un compañero');
+  await page.click('#lang-toggle');
+  await page.close();
+}
+
+// On a phone the badge sits in the bottom-right corner, fully on screen.
+{
+  const page = await browser.newPage({ viewport: { width: 390, height: 760 } });
+  await page.goto(`${base}/status-check.html`);
+  const box = await page.locator('#rcg-badge').boundingBox();
+  check('recognition-badge-bottom-right-on-phone',
+    box && box.x + box.width <= 390 && box.x > 390 / 2 && box.y + box.height <= 760 && box.y > 760 / 2,
+    JSON.stringify(box));
+  await page.close();
+}
+
+// The flame is on every page, safety form included, and works offline-first
+// like the rest of the shell. recognition.js needs form-utils.js and lang.js
+// ahead of it, so the order is checked too.
+{
+  const pages = fs.readdirSync(ROOT).filter(f => f.endsWith('.html'));
+  const missing = pages.filter(f => {
+    const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    const at = name => src.indexOf(`<script src="${name}"></script>`);
+    return !src.includes('href="recognition.css"') || at('recognition.js') < 0 ||
+      at('form-utils.js') < 0 || at('form-utils.js') > at('recognition.js') ||
+      at('lang.js') > at('recognition.js');
+  });
+  check('recognition-on-every-page', pages.length >= 7 && missing.length === 0, missing.join(' '));
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  check('recognition-precached', sw.includes("'recognition.js'") && sw.includes("'recognition.css'"));
+}
+
+// On the home page the badge must stand aside while the announcement is up,
+// and come back once it is dismissed.
+{
+  const page = await browser.newPage();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`${base}/index.html`);
+  const announcing = await page.evaluate(() => {
+    const a = document.getElementById('announce');
+    return !!a && !a.hidden;
+  });
+  if (announcing) {
+    check('recognition-steps-aside-for-announcement',
+      (await page.locator('#rcg-badge.rcg-away').count()) === 1);
+    await page.evaluate(() => { document.getElementById('announce').hidden = true; });
+    await waitFor(async () => (await page.locator('#rcg-badge.rcg-away').count()) === 0);
+  }
+  check('recognition-badge-on-home-page',
+    (await page.locator('#rcg-badge:not(.rcg-away)').count()) === 1);
+  await page.close();
+}
+
 await browser.close();
 server.close();
 report(results);

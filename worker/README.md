@@ -22,6 +22,7 @@ and no way to tell what is running.
 | `POST /submit/timeoff`         | Time-off request → `TIMEOFF_FLOW_URL`                    |
 | `POST /submit/timeoff-lookup`  | Balance + requests → `TIMEOFF_LOOKUP_FLOW_URL`           |
 | `POST /submit/timeoff-cancel`  | Cancel a request → `TIMEOFF_CANCEL_FLOW_URL`             |
+| `POST /submit/recognition`     | 300 Degrees recognition → `FLOW_RECOGNITION`             |
 | `GET  /health`             | `{ ok, requiresCode }` — confirms which mode is deployed   |
 
 ## Secrets
@@ -37,6 +38,9 @@ in this repository:
 - `VALIDATE_SECRET` — sent to the validation flow as `X-Portal-Secret`
 - `TIMEOFF_SECRET` — the same, for the three other time-off flows
 - `ACCESS_CODE` — the shared employee access code
+- `FLOW_RECOGNITION`, `RECOGNITION_SECRET` — the 300 Degrees flow and its
+  `X-Portal-Secret`. Until both are set the route answers 500 and calls
+  nothing; see `docs/power-automate-recognition.md`.
 
 A route whose `secretHeader` is declared but unset answers 500 rather than
 calling the flow without the header. An HTTP-triggered flow reachable by

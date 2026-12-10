@@ -5,7 +5,7 @@
    Bump CACHE_VERSION when shell assets change to evict old caches.
 ──────────────────────────────────────────────────────────────── */
 
-const CACHE_VERSION = 'portal-v12';
+const CACHE_VERSION = 'portal-v13';
 
 // How long to wait for the network before serving the cached copy. Without a
 // bound, a weak signal is worse than no signal: fetch() does not reject on a
@@ -31,6 +31,8 @@ const SHELL = [
   'time-off-request.js',
   'seasonal.js',
   'announce.js',
+  'recognition.js',
+  'recognition.css',
   'timeoff-preview-request.png',
   'timeoff-preview-mine.png',
   // "Where do I find my number?" is exactly the question an employee has

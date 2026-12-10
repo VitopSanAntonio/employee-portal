@@ -245,6 +245,30 @@ const LEAVE_TYPES = [
   'FMLA',
 ];
 
+/**
+ * The four 300 Degrees categories, as the paper certificate and HR's
+ * workbook spell them. An allowlist for the same reason as LEAVE_TYPES: the
+ * workbook shows ten spellings of these four, and every variant splits HR's
+ * counts.
+ *
+ * Three places must agree exactly: here, CATEGORIES in recognition.js, and
+ * the Category choice column in the SharePoint list.
+ */
+const RECOGNITION_CATEGORIES = [
+  'Going above and beyond',
+  'Helped with',
+  'Great Idea',
+  'Needed help and',
+];
+
+/**
+ * Cap on people named in one recognition. Each becomes their own row and
+ * their own raffle slip, so this is also a cap on slips per submission. The
+ * largest group in HR's 2026 workbook is 16, entered from one paper note;
+ * HR can still key a bigger group in directly.
+ */
+const MAX_NOMINEES = 10;
+
 const FORMS = {
   suggestion: {
     secret: 'FLOW_SUGGESTION', requiresCode: REQUIRE_ACCESS_CODE, refPrefix: 'SUG',
@@ -441,6 +465,40 @@ const FORMS = {
       clockNumber: CLOCK_NUMBER,
       reason:      TEXT(1000),
     },
+  },
+};
+
+FORMS.recognition = {
+  /**
+   * A 300 Degrees peer recognition.
+   *
+   * The submitter is identified by clock number like time off, and the flow
+   * must look it up on the roster before it writes anything, answering 404
+   * (or 400 {"found": false}) for an unknown number. That lookup is the only
+   * server-side gate: the page will not send an unrecognised number, but the
+   * page is a courtesy and this route answers curl.
+   *
+   * `nominees` is an array because a group recognition gives every person
+   * named their own raffle slip — the flow writes one list row per entry.
+   * Names are free text for now (first name, last initial), exactly as the
+   * paper certificate has them.
+   */
+  secret: 'FLOW_RECOGNITION', secretHeader: 'RECOGNITION_SECRET',
+  requiresCode: REQUIRE_ACCESS_CODE, refPrefix: 'REC',
+  upstream404: { status: 400, body: { error: 'unknown_clock_number', message: UNKNOWN_CLOCK_MESSAGE } },
+  fields: {
+    referenceId: REF('REC'),
+    clockNumber: CLOCK_NUMBER,
+    nominees: {
+      array: true, required: true, maxItems: MAX_NOMINEES,
+      item: { name: { max: 80, required: true, min: 1 } },
+    },
+    category:    { max: 40, required: true, oneOf: RECOGNITION_CATEGORIES },
+    // The program document requires both: what they did, and how it helped.
+    description: { max: 1000, required: true, min: 10 },
+    benefit:     { max: 300,  required: true, min: 5 },
+    // Which language the employee wrote in, for HR's benefit.
+    lang:        { max: 2, oneOf: ['en', 'es'] },
   },
 };
 
@@ -703,6 +761,8 @@ function validateArrayField(key, raw, rule) {
       }
       if (typeof value !== 'string') return { error: `invalid_${key}_${itemKey}` };
       if (value.length > itemRule.max) return { error: `too_long_${key}_${itemKey}` };
+      // Same floor-on-content as a top-level `min`: whitespace is not a name.
+      if (itemRule.min && value.trim().length < itemRule.min) return { error: `too_short_${key}_${itemKey}` };
       if (itemRule.base64 && !isBase64(value)) return { error: `invalid_${key}_${itemKey}` };
 
       total += value.length;
@@ -1033,7 +1093,7 @@ function tracksSourceIp(formKey, payload) {
 
 // Exported for tests/worker.test.mjs only; the access code is off in the
 // committed config, so the route never reaches it under test.
-export { safeEqual, leaveWindow, checkTimeOffDates, LEAVE_YEARS };
+export { safeEqual, leaveWindow, checkTimeOffDates, LEAVE_YEARS, RECOGNITION_CATEGORIES };
 
 // ─────────────────────────────────────────────────────────────
 // Worker

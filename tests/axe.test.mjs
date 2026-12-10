@@ -124,6 +124,28 @@ for (const lang of announceOn ? ['en', 'es'] : []) {
   await page.close();
 }
 
+// The 300 Degrees form is a dialog on every page; scan it open, in both
+// languages. Reduced motion stills the floating badge (it is never "stable"
+// for a click otherwise) and skips the opening transition, so axe sees the
+// dialog at full opacity rather than mid-fade.
+for (const lang of ['en', 'es']) {
+  const page = await context.newPage();
+  if (lang === 'es') await page.addInitScript(() => localStorage.setItem('portalLang', 'es'));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`http://localhost:${PORT}/status-check.html`);
+  await page.click('#rcg-badge');
+  await page.waitForSelector('.rcg-open #rcg-panel', { state: 'visible', timeout: 5000 });
+  const scan = await new AxeBuilder({ page }).analyze();
+  const blocking = scan.violations.filter(v => v.impact === 'serious' || v.impact === 'critical');
+  for (const v of blocking) {
+    console.log(`  recognition dialog [${lang}] ${v.id} (${v.impact}): ${v.help}`);
+    for (const node of v.nodes.slice(0, 3)) console.log(`    → ${node.target.join(' ')}`);
+  }
+  results.push({ page: 'recognition dialog', lang, pass: blocking.length === 0,
+    blocking: blocking.map(v => v.id).join(', ') || '—' });
+  await page.close();
+}
+
 await browser.close();
 server.close();
 report(results);

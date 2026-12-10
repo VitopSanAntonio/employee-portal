@@ -15,6 +15,7 @@ const BROWSER_GLOBALS = {
   setTimeout: 'readonly', clearTimeout: 'readonly',
   setInterval: 'readonly', clearInterval: 'readonly',
   requestAnimationFrame: 'readonly', matchMedia: 'readonly',
+  Intl: 'readonly', location: 'readonly',
 };
 
 const COMMON_RULES = {
@@ -31,7 +32,7 @@ export default [
   },
   {
     // Browser-side shared modules, loaded via plain <script> tags.
-    files: ['lang.js', 'form-utils.js', 'photo-upload.js', 'time-off-request.js', 'seasonal.js', 'announce.js'],
+    files: ['lang.js', 'form-utils.js', 'photo-upload.js', 'time-off-request.js', 'seasonal.js', 'announce.js', 'recognition.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'script',
