@@ -11,7 +11,7 @@ const browser = await launchBrowser();
 const context = await browser.newContext();
 const results = [];
 
-const PAGES = ['index', 'safety-concern', 'suggestion-form', 'maintenance-request', 'status-check', 'time-off', 'time-off-request'];
+const PAGES = ['index', 'safety-concern', 'suggestion-form', 'maintenance-request', 'status-check', 'time-off', 'time-off-request', 'recognition-preview'];
 
 // Most of the time-off page is behind the clock-number gate, so scanning it at
 // rest would only cover the badge field. Stub the proxy and open the gate so
@@ -34,6 +34,16 @@ async function prepare(page, name) {
 }
 
 async function reveal(page, name) {
+  // The recognition form lives in a dialog; scan it open, not just the badge.
+  if (name === 'recognition-preview') {
+    // Reduced motion stills the floating badge (it is never "stable" for a
+    // click otherwise) and skips the panel's opening transition, so axe sees
+    // the dialog at full opacity rather than mid-fade.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.click('#rcg-badge');
+    await page.waitForSelector('.rcg-open #rcg-panel', { state: 'visible', timeout: 5000 });
+    return;
+  }
   if (name !== 'time-off-request') return;
   await page.fill('#clockNumber', '048213');
   await page.waitForSelector('#gate.show', { timeout: 5000 });

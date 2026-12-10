@@ -1,0 +1,97 @@
+# 300 Degrees recognition: flow, lists and raffle
+
+The portal side is `recognition.js`, `recognition.css` and the Worker route
+`POST /submit/recognition`. This page is the other half: the SharePoint lists
+on the Vitop site and the one Power Automate flow. Nothing here is built yet,
+and the Worker route answers 500 until `FLOW_RECOGNITION` and
+`RECOGNITION_SECRET` are both set.
+
+## Program rules the system has to keep
+
+From the Quarterly Peer to Peer Recognition Bonus Program (2024) and HR:
+
+- One raffle slip per nomination. Someone nominated twelve times has twelve slips.
+- A group recognition gives **every person named** their own slip.
+- Only full-time hourly employees still employed at quarter end can win. The
+  roster has no hourly flag, so HR keeps a short list of who is not eligible.
+- The certificate needs what they did **and** how it helped.
+- The raffle stays on paper: HR prints the slips, the GM draws one at the All
+  Employee Safety and Information Meeting.
+
+## SharePoint lists (Vitop site, HR-only permissions)
+
+**300 Degrees Recognitions**: one row per person named.
+
+| Column | Type | Notes |
+|---|---|---|
+| Reference | Text | `REC-nnnnnn`, shared by every row from one submission |
+| Submitted | Date and time | |
+| Quarter | Text | `2026 Q4`, worked out in **America/Chicago** time |
+| Nominee | Text | As typed, first name and last initial |
+| Category | Choice | Exactly the four values in `RECOGNITION_CATEGORIES` |
+| What they did | Multiple lines | `description` |
+| How it helped | Multiple lines | `benefit` |
+| Submitted by | Text | Roster display name |
+| Submitter clock number | Text | |
+| Language | Text | `en` or `es` |
+| Source | Choice | Portal / Paper (HR keys paper certificates in here too) |
+| Raffle status | Choice | Eligible (default) / Not eligible |
+| Not eligible reason | Text | Salaried, part-time, left before quarter end |
+
+**Not raffle-eligible**: Name, Reason. The flow marks a new row Not eligible
+when the nominee's name is on it.
+
+**Raffle history**: Quarter, Slips printed, Winning slip number, Winner,
+Meeting date, Recorded by.
+
+Views on Recognitions: This quarter, By employee, By category, Not eligible,
+and **Raffle: this quarter** (Eligible only, sorted by Submitted, which is what
+HR exports to print slips from).
+
+## The flow
+
+Trigger: *When an HTTP request is received* (premium, as the existing flows are).
+
+1. Check `X-Portal-Secret` equals the stored secret; otherwise answer 401.
+2. **Before any write**, look `clockNumber` up on the roster. Not found:
+   answer 404 `{"found": false}`. The Worker turns that into
+   `unknown_clock_number`.
+3. Duplicate check on `_ref`: rows already exist for it, answer 200 with the
+   same reference and write nothing (a retry after a timeout).
+4. Compute the quarter from `_submittedAt` converted to Central time.
+5. **Respond 200 `{"referenceId": _ref}` now**, before any email, as the
+   maintenance flow does.
+6. Apply to each of `nominees`: create one row, with Raffle status from the
+   Not raffle-eligible list.
+
+Request body as the Worker forwards it:
+
+```json
+{
+  "clockNumber": "048213",
+  "nominees": [{ "name": "Maria G." }, { "name": "Luis R." }],
+  "category": "Going above and beyond",
+  "description": "Stayed late to clear the jam on line 2.",
+  "benefit": "Line 2 was back up before the next shift.",
+  "lang": "en",
+  "_ref": "REC-482913",
+  "_submittedAt": "2026-12-10T18:02:11.000Z",
+  "_form": "recognition",
+  "_sourceIp": "203.0.113.7"
+}
+```
+
+## Quarterly raffle (paper)
+
+1. After the quarter closes, HR checks Raffle: this quarter for anyone who left.
+2. Export the view to Excel and print the slips from the Word mail-merge
+   template, 10 per page, numbered.
+3. Cut, and the GM draws one at the meeting.
+4. HR adds the quarter to Raffle history with the winning slip number.
+
+## Go-live, separately approved
+
+- One `<script src="recognition.js">` plus `recognition.css` (and
+  `form-utils.js` where a page lacks it) on every portal page.
+- Add both files to `SHELL` in `sw.js` and bump `CACHE_VERSION`.
+- Delete `recognition-preview.html`, and the two tests that keep it unlinked.
