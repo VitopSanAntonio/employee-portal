@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "clockNumber": { "type": "string" },
+    "nominees": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": { "name": { "type": "string" } },
+        "required": ["name"]
+      }
+    },
+    "category": { "type": "string" },
+    "description": { "type": "string" },
+    "benefit": { "type": "string" },
+    "lang": { "type": "string" },
+    "_ref": { "type": "string" },
+    "_submittedAt": { "type": "string" },
+    "_form": { "type": "string" },
+    "_sourceIp": { "type": "string" }
+  },
+  "required": ["clockNumber", "nominees", "category", "description", "benefit", "_ref", "_submittedAt"]
+}
